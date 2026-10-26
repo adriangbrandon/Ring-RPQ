@@ -19,7 +19,7 @@ Rules for every step:
 |---|---|---|
 | 0 | Safety net (oracle, golden files, benchmark) and build system | done |
 | 1 | Fix the bugs listed below; remove dead code | done (B10 deferred to phase 5) |
-| 2 | Merge `ring_rpq_basic`/`ring_rpq_split`; one generic traversal engine | pending |
+| 2 | Merge `ring_rpq_basic`/`ring_rpq_split`; one generic traversal engine | done |
 | 3 | Move query parsing and planning out of the index and the drivers | pending |
 | 4 | Move the RPQ primitives out of the SDSL fork | pending |
 | 5 | Hot-path optimisations, each one measured separately | pending |
@@ -48,10 +48,31 @@ a result bound, unused helpers and heuristics, commented-out code, unused
 files). Timing, interleaved against `phase0-baseline` on the queries
 whose results did not change: basic x0.999, split x1.016 (tolerance 3 %).
 
-Follow-ups noted for later phases: choose the word size of the NFA state
-sets per query (phase 2, see B7); the hash of pairs used to remove
+Follow-ups noted for later phases: the hash of pairs used to remove
 duplicates is a plain XOR, so (a,b)/(b,a) collide and (a,a) hashes to 0
 (phase 5).
+
+## Phase 2
+
+- One index class, `ring_rpq` (`src/ring_rpq.hpp`), replaces
+  `ring_rpq_basic` and `ring_rpq_split`. The structure for splitting RPQs
+  (`wt_pred_s`) is optional: `build-index-basic` omits it,
+  `build-index-split` builds it and `load()` detects it. Index files are
+  byte-for-byte the same as before.
+- One traversal of the product graph: `next_step`/`traverse`, parameterised
+  by a visitor, with three entry points (`objects_reached`, `reach_from`,
+  `reaches`) instead of three copies of the step and of its loop.
+- Query entry points share `marked_predicates` (RAII marking of array B),
+  `object_side_automaton`/`subject_side_automaton`,
+  `solve_without_automaton`, `var_to_var` and `solve_split`.
+- The sets of NFA states use 16, 32 or 64-bit words, chosen per query:
+  RPQs with up to 64 states are answered (B7 is now fully solved). The
+  index owns the B arrays; the drivers no longer pass them.
+- C++17 (the NFA library's `byte` typedef was renamed).
+- `ring_rpq.hpp` is 1,300 lines, from 5,990 in the two original files.
+
+Timing, interleaved against the end of phase 1: basic x1.004, split
+x1.001 (each step was also measured on its own; all within noise).
 
 ## Bugs found
 
