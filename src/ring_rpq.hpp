@@ -40,10 +40,12 @@
 
 using namespace std::chrono;
 
-typedef struct {
+// A range of objects (in L_P) reached with the set of active NFA states current_D.
+template<class word_t>
+struct interval_state {
     bwt_interval interval;
     word_t current_D;
-} interval_state_type;
+};
 
 // Solutions of one half of a split RPQ for one splitting node.
 typedef struct {
@@ -51,8 +53,14 @@ typedef struct {
     std::vector<std::pair<uint64_t, uint64_t>> solutions;
 } element_solution_type;
 
-template<class Container = std::stack<interval_state_type>>
+// Container (std::queue or std::stack) chooses a BFS or DFS traversal of the
+// product graph. Sets of NFA states are words of 16, 32 or 64 bits, chosen
+// per query by the length of the RPQ.
+template<template<class...> class Container = std::queue>
 class ring_rpq {
+    template<class word_t>
+    using container_type = Container<interval_state<word_t>>;
+
     bwt_nose L_S;
     bwt L_P;
     // Predecessor of each position of L_S with the same symbol, used to count
@@ -68,6 +76,9 @@ class ring_rpq {
     uint64_t nTriples;  // number of triples
 
     uint64_t paths;
+
+    // Arrays B of Section 4.1 (two, for the halves of a split RPQ) for each word size.
+    std::tuple<std::vector<uint16_t>, std::vector<uint32_t>, std::vector<uint64_t>> B_arrays[2];
 
 public:
 
@@ -315,23 +326,37 @@ public:
 
 private:
 
-    inline interval_state_type& last_element(std::stack<interval_state_type> &stack){
-        return stack.top();
+    template<class T>
+    static T &last_element(std::stack<T> &stack) { return stack.top(); }
+
+    template<class T>
+    static T first_element(std::stack<T> &stack) { return stack.top(); }
+
+    template<class T>
+    static T &last_element(std::queue<T> &queue) { return queue.back(); }
+
+    template<class T>
+    static T first_element(std::queue<T> &queue) { return queue.front(); }
+
+    template<class word_t>
+    std::vector<word_t> &B_array(int k) {
+        auto &B = std::get<std::vector<word_t>>(B_arrays[k]);
+        if (B.empty()) B.assign(4 * max_P, 0);
+        return B;
     }
 
-    inline interval_state_type first_element(std::stack<interval_state_type> &stack){
-        return stack.top();
+    // Calls f(word_t()) with the narrowest word that holds the NFA states of
+    // the RPQ: at most one per predicate plus the initial state (B7).
+    template<class F>
+    static void with_word_type(const std::string &rpq, F f) {
+        const auto states = std::count(rpq.begin(), rpq.end(), '<') + 1;
+        if (states <= 16) f(uint16_t());
+        else if (states <= 32) f(uint32_t());
+        else f(uint64_t());
     }
 
-    inline interval_state_type& last_element(std::queue<interval_state_type> &queue){
-        return queue.back();
-    }
-
-    inline interval_state_type first_element(std::queue<interval_state_type> &queue){
-        return queue.front();
-    }
-
-    void push_merge_interval(Container& ist_container,
+    template<class word_t>
+    void push_merge_interval(container_type<word_t> &ist_container,
                              const std::tuple<uint64_t, word_t, std::pair<uint64_t, uint64_t>> &element){
 
         /**
@@ -344,7 +369,7 @@ private:
         const auto rb = L_P.get_C(get<0>(element) + 1) - 1;
 
         if(ist_container.empty()){
-            ist_container.push(interval_state_type{bwt_interval(lb, rb),get<1>(element)});
+            ist_container.push(interval_state<word_t>{bwt_interval(lb, rb),get<1>(element)});
             return;
         }
         //The previous interval is contiguous to element's interval and
@@ -353,7 +378,7 @@ private:
         if(last.interval.right()+1 == lb && last.current_D == get<1>(element)){
             last.interval.set_right(rb);
         }else{
-            ist_container.push(interval_state_type{bwt_interval(lb, rb),get<1>(element)});
+            ist_container.push(interval_state<word_t>{bwt_interval(lb, rb),get<1>(element)});
         }
     }
 
@@ -379,11 +404,11 @@ private:
     //  3. each subject is queued as an object range (4.3).
     // visit(node) is called for every reached node where the automaton accepts;
     // it returns true to stop the traversal.
-    template<class Visitor>
+    template<class word_t, class Visitor>
     bool next_step(RpqAutomata &A, std::vector<word_t> &B_array,
                    initializable_array<word_t> &D_array,
                    word_t current_D, bwt_interval &I_p,
-                   Container &ist_container, Visitor &visit) {
+                   container_type<word_t> &ist_container, Visitor &visit) {
         std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>> pred_vec;
         L_P.all_active_p_values_in_range_test<word_t>(I_p.left(), I_p.right(), B_array, current_D, pred_vec);
 
@@ -409,10 +434,10 @@ private:
 
     // Runs the traversal until no range is left, visit() stops it or the
     // deadline expires (checked after every step; it wins over a stop).
-    template<class Visitor>
+    template<class word_t, class Visitor>
     traversal_end traverse(RpqAutomata &A, std::vector<word_t> &B_array,
                            initializable_array<word_t> &D_array,
-                           Container &ist_container, const deadline &limit, Visitor visit) {
+                           container_type<word_t> &ist_container, const deadline &limit, Visitor visit) {
         while (!ist_container.empty()) {
             auto ist_top = first_element(ist_container);
             ist_container.pop();
@@ -428,14 +453,15 @@ private:
     // (first half of the variable-to-variable strategies). Returns true, and
     // reports nothing, if the automaton accepts the empty word: then every
     // node qualifies.
+    template<class word_t>
     bool objects_reached(RpqAutomata &A, std::vector<uint64_t> &objects,
                          std::vector<word_t> &B_array, high_resolution_clock::time_point start) {
         initializable_array<word_t> D_array(4 * (max_O + 1), 0);
         word_t current_D = (word_t) A.getFinalStates();
         if (A.atFinal(current_D, BWD)) return true;
 
-        Container ist_container;
-        ist_container.push(interval_state_type{bwt_interval(1, nTriples), current_D});
+        container_type<word_t> ist_container;
+        ist_container.push(interval_state<word_t>{bwt_interval(1, nTriples), current_D});
         traverse(A, B_array, D_array, ist_container, deadline{start},
                  [&](uint64_t node) { objects.push_back(node); return false; });
         return false;
@@ -444,13 +470,14 @@ private:
     // Every node reached from `node` where the automaton accepts, reported as
     // (node, x) if node_is_subject and as (x, node) otherwise. Returns true on
     // timeout.
+    template<class word_t>
     bool reach_from(RpqAutomata &A, std::vector<word_t> &B_array, uint64_t node,
                     std::vector<std::pair<uint64_t, uint64_t>> &solutions,
                     bool node_is_subject, high_resolution_clock::time_point start) {
         initializable_array<word_t> D_array(4 * (max_O + 1), 0);
-        Container ist_container;
+        container_type<word_t> ist_container;
         word_t current_D = (word_t) A.getFinalStates();
-        ist_container.push(interval_state_type{bwt_interval(L_P.get_C(node), L_P.get_C(node + 1) - 1),
+        ist_container.push(interval_state<word_t>{bwt_interval(L_P.get_C(node), L_P.get_C(node + 1) - 1),
                                                current_D});
         if (A.atFinal(current_D, BWD)) {
             solutions.emplace_back(node, node);
@@ -466,13 +493,14 @@ private:
 
     // Reports (from, to) -- or (to, from) if !from_is_subject -- if the
     // automaton accepts at `to` starting from `from`. Returns true on timeout.
+    template<class word_t>
     bool reaches(RpqAutomata &A, std::vector<word_t> &B_array, uint64_t from, uint64_t to,
                  std::vector<std::pair<uint64_t, uint64_t>> &solutions,
                  bool from_is_subject, high_resolution_clock::time_point start) {
         initializable_array<word_t> D_array(4 * (max_O + 1), 0);
-        Container ist_container;
+        container_type<word_t> ist_container;
         word_t current_D = (word_t) A.getFinalStates();
-        ist_container.push(interval_state_type{bwt_interval(L_P.get_C(from), L_P.get_C(from + 1) - 1),
+        ist_container.push(interval_state<word_t>{bwt_interval(L_P.get_C(from), L_P.get_C(from + 1) - 1),
                                                current_D});
         if (from == to && A.atFinal(current_D, BWD)) {
             solutions.emplace_back(from, from);
@@ -905,6 +933,7 @@ private:
     // Marks in B_array, while alive, the NFA states reached through each
     // predicate of an automaton, at its leaf and its ancestors in the wavelet
     // tree of L_P (array B of Section 4.1).
+    template<class word_t>
     class marked_predicates {
         const bwt &m_L_P;
         std::vector<word_t> &m_B;
@@ -962,6 +991,7 @@ private:
     // nodes at once finds the nodes at one end that have some answer, then a
     // traversal from each of them reports the answers. With objects_first
     // ("os") the first traversal uses the automaton of the object end.
+    template<class word_t>
     void var_to_var(const std::string &rpq, unordered_map<std::string, uint64_t> &predicates_map,
                     std::vector<word_t> &B_array, std::vector<std::pair<uint64_t, uint64_t>> &output,
                     bool objects_first) {
@@ -971,13 +1001,13 @@ private:
         std::vector<uint64_t> ends;
         bool all;
         {
-            marked_predicates marks(L_P, first, B_array);
+            marked_predicates<word_t> marks(L_P, first, B_array);
             all = objects_reached(first, ends, B_array, start);
         }
 
         RpqAutomata second = objects_first ? subject_side_automaton(rpq, predicates_map)
                                            : object_side_automaton(rpq, predicates_map);
-        marked_predicates marks(L_P, second, B_array);
+        marked_predicates<word_t> marks(L_P, second, B_array);
         bool time_out = false;
         if (all) {  // the RPQ accepts the empty word: every node is an end
             uint64_t sigma = (max_O > max_S) ? max_O : max_S;
@@ -994,6 +1024,7 @@ private:
     // `elements` (starting with rpq_l if first_left), and the answers of both
     // halves are joined by the splitting node. An empty half means the split
     // is at one end of the RPQ.
+    template<class word_t>
     void solve_split(const std::string &rpq_l, const std::string &rpq_r,
                      const std::vector<uint64_t> &elements,
                      unordered_map<std::string, uint64_t> &predicates_map,
@@ -1003,14 +1034,14 @@ private:
         bool time_out = false;
         if (rpq_l.empty()) {
             RpqAutomata A_r = subject_side_automaton(rpq_r, predicates_map);
-            marked_predicates marks(L_P, A_r, B_array_r);
+            marked_predicates<word_t> marks(L_P, A_r, B_array_r);
             for (uint64_t i = 0; !time_out && i < elements.size(); ++i)
                 time_out = reach_from(A_r, B_array_r, elements[i], solution, true, start);
             return;
         }
         if (rpq_r.empty()) {
             RpqAutomata A_l = object_side_automaton(rpq_l, predicates_map);
-            marked_predicates marks(L_P, A_l, B_array_l);
+            marked_predicates<word_t> marks(L_P, A_l, B_array_l);
             for (uint64_t i = 0; !time_out && i < elements.size(); ++i)
                 time_out = reach_from(A_l, B_array_l, elements[i], solution, false, start);
             return;
@@ -1018,8 +1049,8 @@ private:
 
         RpqAutomata A_l = object_side_automaton(rpq_l, predicates_map);
         RpqAutomata A_r = subject_side_automaton(rpq_r, predicates_map);
-        marked_predicates marks_l(L_P, A_l, B_array_l);
-        marked_predicates marks_r(L_P, A_r, B_array_r);
+        marked_predicates<word_t> marks_l(L_P, A_l, B_array_l);
+        marked_predicates<word_t> marks_r(L_P, A_r, B_array_r);
         const deadline limit{start};
         // Answers of the left half are (x, e), those of the right half (e, y).
         auto solve_left = [&](uint64_t e, std::vector<std::pair<uint64_t, uint64_t>> &out) {
@@ -1050,65 +1081,89 @@ private:
         }
     }
 
+    // solve_split with the word size of the whole RPQ.
+    void solve_split_any(const std::string &rpq, const std::string &rpq_l, const std::string &rpq_r,
+                         const std::vector<uint64_t> &elements,
+                         unordered_map<std::string, uint64_t> &predicates_map, bool first_left,
+                         std::vector<std::pair<uint64_t, uint64_t>> &solution,
+                         high_resolution_clock::time_point start) {
+        with_word_type(rpq, [&](auto word) {
+            using word_t = decltype(word);
+            solve_split(rpq_l, rpq_r, elements, predicates_map, B_array<word_t>(0), B_array<word_t>(1),
+                        first_left, solution, start);
+        });
+    }
+
 public:
 
     void rpq_const_s_to_var_o(const std::string &rpq,
                               unordered_map<std::string, uint64_t> &predicates_map,
-                              std::vector<word_t> &B_array,
                               uint64_t subject,
                               std::vector<std::pair<uint64_t, uint64_t>> &output,
                               uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
         if (solve_without_automaton(rpq, predicates_map, subject, CONST_TO_VAR, n_predicates,
                                     is_negated_pred, n_operators, is_a_path, output))
             return;
-        RpqAutomata A = subject_side_automaton(rpq, predicates_map);
-        marked_predicates marks(L_P, A, B_array);
-        reach_from(A, B_array, subject, output, true, high_resolution_clock::now());
+        with_word_type(rpq, [&](auto word) {
+            using word_t = decltype(word);
+            auto &B = B_array<word_t>(0);
+            RpqAutomata A = subject_side_automaton(rpq, predicates_map);
+            marked_predicates<word_t> marks(L_P, A, B);
+            reach_from(A, B, subject, output, true, high_resolution_clock::now());
+        });
     }
 
     // Reports (subject, object) if some path from subject to object matches the RPQ.
     void rpq_const_s_to_const_o(const std::string &rpq,
                                 unordered_map<std::string, uint64_t> &predicates_map,
-                                std::vector<word_t> &B_array,
                                 uint64_t subject, uint64_t object,
                                 std::vector<std::pair<uint64_t, uint64_t>> &output) {
-        RpqAutomata A = subject_side_automaton(rpq, predicates_map);
-        marked_predicates marks(L_P, A, B_array);
-        reaches(A, B_array, subject, object, output, true, high_resolution_clock::now());
+        with_word_type(rpq, [&](auto word) {
+            using word_t = decltype(word);
+            auto &B = B_array<word_t>(0);
+            RpqAutomata A = subject_side_automaton(rpq, predicates_map);
+            marked_predicates<word_t> marks(L_P, A, B);
+            reaches(A, B, subject, object, output, true, high_resolution_clock::now());
+        });
     }
 
     void rpq_var_s_to_const_o(const std::string &rpq,
                               unordered_map<std::string, uint64_t> &predicates_map,
-                              std::vector<word_t> &B_array,
                               uint64_t object,
                               std::vector<std::pair<uint64_t, uint64_t>> &output,
                               uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
         if (solve_without_automaton(rpq, predicates_map, object, VAR_TO_CONST, n_predicates,
                                     is_negated_pred, n_operators, is_a_path, output))
             return;
-        RpqAutomata A = object_side_automaton(rpq, predicates_map);
-        marked_predicates marks(L_P, A, B_array);
-        reach_from(A, B_array, object, output, false, high_resolution_clock::now());
+        with_word_type(rpq, [&](auto word) {
+            using word_t = decltype(word);
+            auto &B = B_array<word_t>(0);
+            RpqAutomata A = object_side_automaton(rpq, predicates_map);
+            marked_predicates<word_t> marks(L_P, A, B);
+            reach_from(A, B, object, output, false, high_resolution_clock::now());
+        });
     }
 
     void rpq_var_to_var_os(const std::string &rpq,
                            unordered_map<std::string, uint64_t> &predicates_map,
-                           std::vector<word_t> &B_array,
                            std::vector<std::pair<uint64_t, uint64_t>> &output,
                            uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
         if (!solve_without_automaton(rpq, predicates_map, 0, VAR_TO_VAR, n_predicates,
                                      is_negated_pred, n_operators, is_a_path, output))
-            var_to_var(rpq, predicates_map, B_array, output, true);
+            with_word_type(rpq, [&](auto word) {
+                var_to_var(rpq, predicates_map, B_array<decltype(word)>(0), output, true);
+            });
     }
 
     void rpq_var_to_var_so(const std::string &rpq,
                            unordered_map<std::string, uint64_t> &predicates_map,
-                           std::vector<word_t> &B_array,
                            std::vector<std::pair<uint64_t, uint64_t>> &output,
                            uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
         if (!solve_without_automaton(rpq, predicates_map, 0, VAR_TO_VAR, n_predicates,
                                      is_negated_pred, n_operators, is_a_path, output))
-            var_to_var(rpq, predicates_map, B_array, output, false);
+            with_word_type(rpq, [&](auto word) {
+                var_to_var(rpq, predicates_map, B_array<decltype(word)>(0), output, false);
+            });
     }
 
     // Variable-to-variable RPQ with the splitting optimisation (Section 5.2);
@@ -1118,8 +1173,6 @@ public:
                               const uint64_t first_pred,
                               const uint64_t last_pred,
                               unordered_map<std::string, uint64_t> &predicates_map,
-                              std::vector<word_t> &B_array_l,
-                              std::vector<word_t> &B_array_r,
                               std::vector<std::pair<uint64_t, uint64_t>> &solution,
                               uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path){
         paths = 0;
@@ -1127,16 +1180,16 @@ public:
         auto mand_data = rpqTree.getMandatoryData();
         if(mand_data.empty()){
             if (query_type[query_type.size() - 1] == '*' and query_type[0] != '*')
-                rpq_var_to_var_so(rpq, predicates_map, B_array_l, solution, n_predicates, is_negated_pred,
+                rpq_var_to_var_so(rpq, predicates_map, solution, n_predicates, is_negated_pred,
                                   n_operators, false);
             else if (query_type[0] == '*' or query_type[0] == '+')
-                rpq_var_to_var_os(rpq, predicates_map, B_array_l, solution, n_predicates, is_negated_pred,
+                rpq_var_to_var_os(rpq, predicates_map, solution, n_predicates, is_negated_pred,
                                   n_operators, false);
             else if (pred_selectivity(first_pred) <= pred_selectivity(last_pred))
-                rpq_var_to_var_so(rpq, predicates_map, B_array_l, solution, n_predicates, is_negated_pred,
+                rpq_var_to_var_so(rpq, predicates_map, solution, n_predicates, is_negated_pred,
                                   n_operators, is_a_path);
             else
-                rpq_var_to_var_os(rpq, predicates_map, B_array_l, solution, n_predicates, is_negated_pred,
+                rpq_var_to_var_os(rpq, predicates_map, solution, n_predicates, is_negated_pred,
                                   n_operators, is_a_path);
         }else{
             std::string rpq_l, rpq_r;
@@ -1144,16 +1197,17 @@ public:
             auto start = high_resolution_clock::now();
             bool first_left;
             std::tie(rpq_l, rpq_r) = split_rpq(rpqTree, mand_data, first_left, elements, n_predicates);
-            solve_split(rpq_l, rpq_r, elements, predicates_map, B_array_l, B_array_r, first_left,
-                        solution, start);
+            with_word_type(rpq, [&](auto word) {
+                using word_t = decltype(word);
+                solve_split(rpq_l, rpq_r, elements, predicates_map, B_array<word_t>(0), B_array<word_t>(1),
+                            first_left, solution, start);
+            });
             std::cerr << "paths: " << paths << std::endl;  // traversed edges, for the experiments
         }
     }
 
     void rpq_var_to_var_split_all(const std::string &rpq,
-                              unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
-                              std::vector<word_t> &B_array1,
-                              std::vector<word_t> &B_array2,
+                              unordered_map<std::string, uint64_t> &predicates_map,
                               uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path){
 
         RpqTree rpqTree(rpq, predicates_map, real_max_P);
@@ -1188,7 +1242,7 @@ public:
             auto pred_rev = pred_reverse(pred);
             get_elements(pred_rev, elements);
             std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_b-1);
-            solve_split(rpq_l, rpq_r, elements, predicates_map, B_array1, B_array2, true, solution, start);
+            solve_split_any(rpq, rpq_l, rpq_r, elements, predicates_map, true, solution, start);
             stop = high_resolution_clock::now();
             time_span = duration_cast<microseconds>(stop - start);
             total_time = time_span.count();
@@ -1202,7 +1256,7 @@ public:
                 get_elements(pred_rev, elements);
                 std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_b - 1);
 
-                solve_split(rpq_l, rpq_r, elements, predicates_map, B_array1, B_array2, false, solution, start);
+                solve_split_any(rpq, rpq_l, rpq_r, elements, predicates_map, false, solution, start);
 
                 stop = high_resolution_clock::now();
                 time_span = duration_cast<microseconds>(stop - start);
@@ -1224,7 +1278,7 @@ public:
             auto pred = pos_pred_vec[i].pred_e;
             get_elements(pred, elements);
             std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_e);
-            solve_split(rpq_l, rpq_r, elements, predicates_map, B_array1, B_array2, true, solution, start);
+            solve_split_any(rpq, rpq_l, rpq_r, elements, predicates_map, true, solution, start);
             stop = high_resolution_clock::now();
             time_span = duration_cast<microseconds>(stop - start);
             total_time = time_span.count();
@@ -1236,7 +1290,7 @@ public:
                 pred = pos_pred_vec[i].pred_e;
                 get_elements(pred, elements);
                 std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_e);
-                solve_split(rpq_l, rpq_r, elements, predicates_map, B_array1, B_array2, false, solution, start);
+                solve_split_any(rpq, rpq_l, rpq_r, elements, predicates_map, false, solution, start);
 
                 stop = high_resolution_clock::now();
                 time_span = duration_cast<microseconds>(stop - start);
@@ -1260,7 +1314,7 @@ public:
                 auto pred = pos_pred_vec[i].pred_e;
                 get_elements_intersection(pred_rev, pred, elements);
                 std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_e);
-                solve_split(rpq_l, rpq_r, elements, predicates_map, B_array1, B_array2, true, solution, start);
+                solve_split_any(rpq, rpq_l, rpq_r, elements, predicates_map, true, solution, start);
                 stop = high_resolution_clock::now();
                 time_span = duration_cast<microseconds>(stop - start);
                 total_time = time_span.count();
@@ -1273,7 +1327,7 @@ public:
                     pred = pos_pred_vec[i].pred_e;
                     get_elements_intersection(pred_rev, pred, elements);
                     std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_e);
-                    solve_split(rpq_l, rpq_r, elements, predicates_map, B_array1, B_array2, false, solution, start);
+                    solve_split_any(rpq, rpq_l, rpq_r, elements, predicates_map, false, solution, start);
                     stop = high_resolution_clock::now();
                     time_span = duration_cast<microseconds>(stop - start);
                     total_time = time_span.count();
@@ -1287,7 +1341,7 @@ public:
 
 };
 
-typedef ring_rpq<std::stack<interval_state_type>> ring_rpq_dfs;
-typedef ring_rpq<std::queue<interval_state_type>> ring_rpq_bfs;
+typedef ring_rpq<std::stack> ring_rpq_dfs;
+typedef ring_rpq<std::queue> ring_rpq_bfs;
 
 #endif

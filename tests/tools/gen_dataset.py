@@ -155,6 +155,11 @@ def main():
     # Longer concatenations (the drivers have special cases by number of predicates).
     longer = ['P/P/P', 'P/P/P/P', 'P/%P/P/P/P', '(P)*/P/P/P']
     extra += [(s, rpq, o) for rpq in longer for s in 'cv' for o in 'cv']
+    # Expressions whose NFA states need 32 and 64-bit words.
+    def chain(n, star_every=0):
+        return '/'.join('(P)*' if star_every and i % star_every == 1 else 'P' for i in range(n))
+    very_long = [chain(16), chain(20, 3), chain(40, 4)]
+    extra += [(s, rpq, o) for rpq in very_long for s in 'cv' for o in 'cv']
 
     names, preds, triples = metro_graph()
     metro_queries = [

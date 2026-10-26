@@ -27,8 +27,6 @@ int main(int argc, char **argv) {
     if (argc > 3) ofs_solutions.open(argv[3]);
 
     std::vector<std::pair<uint64_t, uint64_t>> query_output;
-    std::vector<word_t> B_array(4 * graph.n_labels(), 0);
-    std::vector<word_t> B_array2(4 * graph.n_labels(), 0);
     std::string line;
     uint64_t q = 0;
 
@@ -40,10 +38,10 @@ int main(int argc, char **argv) {
             report_skipped(q);
             continue;
         }
-        if (automaton_states(ql) > 8 * sizeof(word_t)) {
-            // The traversal stores sets of NFA states in word_t (B7).
+        if (automaton_states(ql) > 64) {
+            // Sets of NFA states are stored in 64-bit words at most.
             cerr << "query " << q << " skipped: its automaton has " << automaton_states(ql)
-                 << " states, at most " << 8 * sizeof(word_t) << " are supported" << endl;
+                 << " states, at most 64 are supported" << endl;
             report_skipped(q);
             continue;
         }
@@ -53,7 +51,7 @@ int main(int argc, char **argv) {
         // Runs every possible split of variable-to-variable queries (Fig. 13, middle).
         auto start = high_resolution_clock::now();
         if (!ql.subject_is_const and !ql.object_is_const) {
-            graph.rpq_var_to_var_split_all(query, ql.pred_map, B_array, B_array2, ql.n_predicates,
+            graph.rpq_var_to_var_split_all(query, ql.pred_map, ql.n_predicates,
                                            ql.is_negated_pred, ql.n_operators, ql.is_a_path);
         }
         report_query(q, query_output, high_resolution_clock::now() - start, ofs_solutions);

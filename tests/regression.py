@@ -197,13 +197,13 @@ def main():
                     print(f'    q{q}: {describe(truth[q], sols.get(q, []))}   '
                           f'{queries[q].strip()}')
 
-    # Expressions whose automaton does not fit in word_t must be rejected, not
-    # answered wrongly (B7). 16 predicates -> 17 states.
+    # Expressions with more than 64 NFA states must be rejected, not answered
+    # wrongly (B7). 64 predicates -> 65 states.
     if 'metro' in datasets:
         dat = os.path.join(work_root, 'metro', 'basic', 'graph.dat')
         long_query = os.path.join(work_root, 'long-query.tsv')
         with open(long_query, 'w') as f:
-            f.write('?x ' + '/'.join(['<http://example.org/pred/l1>'] * 16) + ' ?y\n')
+            f.write('?x ' + '/'.join(['<http://example.org/pred/l1>'] * 64) + ' ?y\n')
         proc = subprocess.run([os.path.join(build_dir, 'query-index-basic'), dat, long_query],
                               stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
         ok = '1;0;0' in proc.stdout and 'skipped' in proc.stderr
