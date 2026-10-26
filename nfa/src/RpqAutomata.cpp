@@ -62,14 +62,11 @@ regularData *buildNFA(const char *pattern, int length)
     pos = new Tree *[m];
     tree = parse(pattern, m, pos);
 
-    if ((tree == NULL))
-    {
+    regularData *data = tree == NULL ? NULL : regularPreproc(pattern, tree, pos);
+    if (tree != NULL)
         freeTree(tree);
-        free(pos);
-        return NULL;
-    }
-
-    return regularPreproc(pattern, tree, pos);
+    delete[] pos;
+    return data;
 }
 
 pair<string, unordered_map<uint64_t, char>> rpqToStringPattern(const string &rpq, const unordered_map<string, uint64_t> &predicates)
