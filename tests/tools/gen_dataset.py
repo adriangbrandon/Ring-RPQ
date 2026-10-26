@@ -148,6 +148,10 @@ def main():
     # Shapes absent from the logs but supported by the drivers.
     extra = [('c', 'P/(P)*', 'c'), ('c', '(P)+', 'c'), ('v', '(%P)*', 'v'),
              ('c', '(P|%P)*', 'v'), ('v', '(P/P)+', 'c')]
+    # Short expressions with every combination of constant/variable ends: they
+    # go through the special cases of the drivers (single predicate, paths, ...).
+    short = ['P', '%P', 'P/P', 'P/%P', '%P/P', 'P|P', 'P|%P', '(P)*', '(%P)+', '(P)?', 'P/(P)*']
+    extra += [(s, rpq, o) for rpq in short for s in 'cv' for o in 'cv']
 
     names, preds, triples = metro_graph()
     metro_queries = [
