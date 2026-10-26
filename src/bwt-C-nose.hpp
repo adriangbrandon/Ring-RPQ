@@ -120,9 +120,7 @@ class bwt_nose
             exit(1);*/
             uint64_t t, i=0;
 
-            while (!fp_C.eof()) {
-                fp_C >> t;
-                //t -= i; i++;
+            while (fp_C >> t) {
                 C_a.push_back(t);
             }
 
