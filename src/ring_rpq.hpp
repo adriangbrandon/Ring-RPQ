@@ -35,7 +35,6 @@
 #include "RpqTree.hpp"
 #include "query_config.hpp"
 #include "rpq_query.hpp"
-#include "wt_helper.hpp"
 #include "selectivity.hpp"
 
 using namespace std::chrono;
@@ -415,7 +414,7 @@ private:
                    word_t current_D, bwt_interval &I_p,
                    container_type<word_t> &ist_container, Visitor &visit) {
         std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>> pred_vec;
-        L_P.all_active_p_values_in_range_test<word_t>(I_p.left(), I_p.right(), B_array, current_D, pred_vec);
+        L_P.active_predicates<word_t>(I_p.left(), I_p.right(), B_array, current_D, pred_vec);
 
         for (uint64_t i = 0; i < pred_vec.size(); i++) {
             auto interval = L_P.backward_step_test(I_p.left(), I_p.right(), pred_vec[i].first,
@@ -423,7 +422,7 @@ private:
                                                    pred_vec[i].second.second);
             uint64_t c = L_S.get_C(pred_vec[i].first);
             std::vector<std::tuple<uint64_t, word_t, std::pair<uint64_t, uint64_t>>> subj_vec;
-            L_S.all_active_s_values_in_range_test<word_t>(c + interval.first, c + interval.second,
+            L_S.active_subjects<word_t>(c + interval.first, c + interval.second,
                                                           D_array,
                                                           (word_t) A.next(current_D, pred_vec[i].first, BWD),
                                                           subj_vec);
@@ -486,7 +485,7 @@ private:
                                                current_D});
         if (A.atFinal(current_D, BWD)) {
             solutions.emplace_back(node, node);
-            markD(node, L_S.max_level(), D_array, current_D);
+            rpq_wavelet::markD(node, L_S.max_level(), D_array, current_D);
         }
         auto end = traverse(A, B_array, D_array, ist_container, deadline{start}, [&](uint64_t x) {
             if (node_is_subject) solutions.emplace_back(node, x);

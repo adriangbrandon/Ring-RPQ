@@ -21,7 +21,7 @@
 #define BWT_NOSE_T
 
 #include "Config.hpp"
-#include "wt_helper.hpp"
+#include "rpq_wavelet.hpp"
 
 using namespace std;
 
@@ -110,40 +110,33 @@ class bwt_nose
             return L.all_values_in_range(lb, rb);
         }
 
+        // Section 4.1: marks / clears the states B_c of predicate c in array B.
         template<typename word_t>
         void mark(uint64_t c, std::vector<word_t>& B_wt, word_t B_c) const
         {
-	    L.mark<word_t>(c, B_wt, B_c);
-
-	} 
+            rpq_wavelet::mark(L, c, B_wt, B_c);
+        }
 
         template<typename word_t>
         void unmark(uint64_t c, std::vector<word_t>& B_wt) const
         {
-            L.unmark<word_t>(c, B_wt);
-
+            rpq_wavelet::unmark(L, c, B_wt);
         }
 
+        // Section 4.1: distinct symbols of [lb, rb] leading to some state of D.
         template<typename word_t>
-        //std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>>
-        void
-        all_active_p_values_in_range_test(uint64_t lb, uint64_t rb,
-                                     std::vector<word_t>& B_wt, word_t D,
-                                     std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>>& res_vec,
-                                     bool report=true) const
+        void active_predicates(uint64_t lb, uint64_t rb, const std::vector<word_t>& B_wt, word_t D,
+                               std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>>& res_vec) const
         {
-            /*return*/ L.all_active_p_values_in_range_test<word_t>(lb, rb, B_wt, D, res_vec);
+            rpq_wavelet::active_predicates(L, lb, rb, B_wt, D, res_vec);
         }
 
+        // Section 4.2: distinct symbols of [lb, rb] not yet visited with all the states of D.
         template <typename word_t>
-        //std::vector<std::tuple<uint64_t, word_t,std::pair<uint64_t,uint64_t>>>
-        void
-        all_active_s_values_in_range_test(uint64_t lb, uint64_t rb,
-                                   initializable_array<word_t>& D_wt, word_t D,
-                                   std::vector<std::tuple<uint64_t, word_t,std::pair<uint64_t,uint64_t>>>& res_vec,
-                                   bool report=true) const
+        void active_subjects(uint64_t lb, uint64_t rb, initializable_array<word_t>& D_wt, word_t D,
+                             std::vector<std::tuple<uint64_t, word_t, std::pair<uint64_t,uint64_t>>>& res_vec) const
         {
-            /*return*/ L.all_active_s_values_in_range_test(lb, rb, D_wt, D, res_vec);
+            rpq_wavelet::active_subjects(L, lb, rb, D_wt, D, res_vec);
         }
 
 	std::vector<std::pair<uint64_t,uint64_t>>
@@ -155,7 +148,7 @@ class bwt_nose
     std::vector<uint64_t>
     intersect_nofreq(const std::vector<std::array<uint64_t, 2ul>>& ranges)
     {
-        return sdsl::intersect_nofreq<bwt_type>(L, ranges);
+        return rpq_wavelet::intersect_nofreq<bwt_type>(L, ranges);
     };
 
  };
