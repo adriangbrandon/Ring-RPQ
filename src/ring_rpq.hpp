@@ -900,479 +900,252 @@ public:
         }
     };
 
-    void rpq_const_s_to_var_o(const std::string &rpq,
-                              unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
-                              std::vector<word_t> &B_array,
-                              uint64_t initial_object,
-                              std::vector<std::pair<uint64_t, uint64_t>> &output_subjects,
-                              uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
+private:
 
-        std::string query, str_aux;
-
-        if (n_predicates == 1 and n_operators == 0) {
-            uint64_t predicate;
-            if (is_negated_pred)
-                predicate = real_max_P + predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
-            else
-                predicate = predicates_map.at(rpq);
-
-            // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
-            high_resolution_clock::time_point start = high_resolution_clock::now();
-            single_predicate_query(predicate, initial_object, CONST_TO_VAR, is_negated_pred,
-                                   output_subjects, start);
-            return;
-        } else {
-            if (is_a_path and n_operators == 1) {
-                high_resolution_clock::time_point start = high_resolution_clock::now();
-                path_query(rpq, initial_object, CONST_TO_VAR, predicates_map, output_subjects, start);
-                return;
-            }
+    // Marks in B_array, while alive, the NFA states reached through each
+    // predicate of an automaton, at its leaf and its ancestors in the wavelet
+    // tree of L_P (array B of Section 4.1).
+    class marked_predicates {
+        const bwt &m_L_P;
+        std::vector<word_t> &m_B;
+        std::unordered_map<uint64_t, uint64_t> m_masks;
+    public:
+        marked_predicates(const bwt &L_P, RpqAutomata &A, std::vector<word_t> &B)
+                : m_L_P(L_P), m_B(B), m_masks(A.getB()) {
+            for (const auto &m : m_masks) m_L_P.mark<word_t>(m.first, m_B, (word_t) m.second);
         }
-
-        int64_t iii = rpq.size() - 1;
-        query = parse_reverse(rpq, iii, predicates_map, real_max_P);
-
-        RpqAutomata A(query, predicates_map);
-
-        std::unordered_map<uint64_t, uint64_t> m = A.getB();
-        for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++) {
-            L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
+        ~marked_predicates() {
+            for (const auto &m : m_masks) m_L_P.unmark<word_t>(m.first, m_B);
         }
-
-        high_resolution_clock::time_point start;
-        double total_time = 0.0;
-        duration<double> time_span;
-        start = high_resolution_clock::now();
-
-        reach_from(A, B_array, initial_object, output_subjects, true, start);
-
-        for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++) {
-            L_P.unmark<word_t>(it->first, B_array);
-        }
+        marked_predicates(const marked_predicates &) = delete;
+        marked_predicates &operator=(const marked_predicates &) = delete;
     };
 
-    // Solves an RPQ whose subject and object are both constants: reports
-    // (subject, object) if some path from subject to object matches the RPQ.
+    // Automaton for traversals that start at the object end of the RPQ.
+    RpqAutomata object_side_automaton(const std::string &rpq,
+                                      unordered_map<std::string, uint64_t> &predicates_map) {
+        int64_t i = 0;
+        return RpqAutomata(parse(rpq, i, predicates_map, real_max_P), predicates_map);
+    }
+
+    // Automaton for traversals that start at the subject end of the RPQ.
+    RpqAutomata subject_side_automaton(const std::string &rpq,
+                                       unordered_map<std::string, uint64_t> &predicates_map) {
+        int64_t i = rpq.size() - 1;
+        return RpqAutomata(parse_reverse(rpq, i, predicates_map, real_max_P), predicates_map);
+    }
+
+    // A single predicate, or a concatenation of two, is solved directly with
+    // backward search, without automaton (Section 6.1). Returns false if the
+    // RPQ is not one of those.
+    bool solve_without_automaton(const std::string &rpq, unordered_map<std::string, uint64_t> &predicates_map,
+                                 uint64_t constant, uint64_t query_type,
+                                 uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators,
+                                 bool is_a_path, std::vector<std::pair<uint64_t, uint64_t>> &output) {
+        if (n_predicates == 1 and n_operators == 0) {
+            // The predicate is written <iri>, or <%iri> if inverse.
+            uint64_t predicate = predicates_map.at(is_negated_pred ? "<" + rpq.substr(2) : rpq);
+            if ((query_type == CONST_TO_VAR && is_negated_pred) || (query_type == VAR_TO_CONST && !is_negated_pred))
+                predicate += real_max_P;
+            single_predicate_query(predicate, constant, query_type, is_negated_pred, output,
+                                   high_resolution_clock::now());
+            return true;
+        }
+        if (is_a_path and n_operators == 1) {
+            path_query(rpq, constant, query_type, predicates_map, output, high_resolution_clock::now());
+            return true;
+        }
+        return false;
+    }
+
+    // Variable-to-variable RPQs (Section 4.5): a first traversal from all the
+    // nodes at once finds the nodes at one end that have some answer, then a
+    // traversal from each of them reports the answers. With objects_first
+    // ("os") the first traversal uses the automaton of the object end.
+    void var_to_var(const std::string &rpq, unordered_map<std::string, uint64_t> &predicates_map,
+                    std::vector<word_t> &B_array, std::vector<std::pair<uint64_t, uint64_t>> &output,
+                    bool objects_first) {
+        RpqAutomata first = objects_first ? object_side_automaton(rpq, predicates_map)
+                                          : subject_side_automaton(rpq, predicates_map);
+        auto start = high_resolution_clock::now();
+        std::vector<uint64_t> ends;
+        bool all;
+        {
+            marked_predicates marks(L_P, first, B_array);
+            all = objects_reached(first, ends, B_array, start);
+        }
+
+        RpqAutomata second = objects_first ? subject_side_automaton(rpq, predicates_map)
+                                           : object_side_automaton(rpq, predicates_map);
+        marked_predicates marks(L_P, second, B_array);
+        bool time_out = false;
+        if (all) {  // the RPQ accepts the empty word: every node is an end
+            uint64_t sigma = (max_O > max_S) ? max_O : max_S;
+            for (uint64_t i = 1; !time_out && i < sigma; i++)
+                time_out = reach_from(second, B_array, i, output, objects_first, start);
+        } else {
+            for (uint64_t i = 0; !time_out && i < ends.size(); i++)
+                time_out = reach_from(second, B_array, ends[i], output, objects_first, start);
+        }
+    }
+
+    // Solves an RPQ split at a node set (Section 5.2): rpq_l is solved towards
+    // the subject and rpq_r towards the object from every splitting node in
+    // `elements` (starting with rpq_l if first_left), and the answers of both
+    // halves are joined by the splitting node. An empty half means the split
+    // is at one end of the RPQ.
+    void solve_split(const std::string &rpq_l, const std::string &rpq_r,
+                     const std::vector<uint64_t> &elements,
+                     unordered_map<std::string, uint64_t> &predicates_map,
+                     std::vector<word_t> &B_array_l, std::vector<word_t> &B_array_r,
+                     bool first_left, std::vector<std::pair<uint64_t, uint64_t>> &solution,
+                     high_resolution_clock::time_point start) {
+        bool time_out = false;
+        if (rpq_l.empty()) {
+            RpqAutomata A_r = subject_side_automaton(rpq_r, predicates_map);
+            marked_predicates marks(L_P, A_r, B_array_r);
+            for (uint64_t i = 0; !time_out && i < elements.size(); ++i)
+                time_out = reach_from(A_r, B_array_r, elements[i], solution, true, start);
+            return;
+        }
+        if (rpq_r.empty()) {
+            RpqAutomata A_l = object_side_automaton(rpq_l, predicates_map);
+            marked_predicates marks(L_P, A_l, B_array_l);
+            for (uint64_t i = 0; !time_out && i < elements.size(); ++i)
+                time_out = reach_from(A_l, B_array_l, elements[i], solution, false, start);
+            return;
+        }
+
+        RpqAutomata A_l = object_side_automaton(rpq_l, predicates_map);
+        RpqAutomata A_r = subject_side_automaton(rpq_r, predicates_map);
+        marked_predicates marks_l(L_P, A_l, B_array_l);
+        marked_predicates marks_r(L_P, A_r, B_array_r);
+        const deadline limit{start};
+        // Answers of the left half are (x, e), those of the right half (e, y).
+        auto solve_left = [&](uint64_t e, std::vector<std::pair<uint64_t, uint64_t>> &out) {
+            return reach_from(A_l, B_array_l, e, out, false, start);
+        };
+        auto solve_right = [&](uint64_t e, std::vector<std::pair<uint64_t, uint64_t>> &out) {
+            return reach_from(A_r, B_array_r, e, out, true, start);
+        };
+        std::vector<std::pair<uint64_t, uint64_t>> output_1, output_2;  // first and second half solved
+        std::unordered_set<std::pair<uint64_t, uint64_t>> sol_set;
+        for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
+            const auto e = elements[i];
+            time_out = first_left ? solve_left(e, output_1) : solve_right(e, output_1);
+            if (output_1.empty()) continue;  // no answer through e
+            time_out = first_left ? solve_right(e, output_2) : solve_left(e, output_2);
+            time_out = limit.expired();
+            for (uint64_t i2 = 0; !time_out && i2 < output_2.size(); ++i2) {
+                for (uint64_t i1 = 0; !time_out && i1 < output_1.size(); ++i1) {
+                    const auto &l = first_left ? output_1[i1] : output_2[i2];
+                    const auto &r = first_left ? output_2[i2] : output_1[i1];
+                    if (sol_set.insert({l.first, r.second}).second)
+                        solution.emplace_back(l.first, r.second);
+                    time_out = limit.expired();
+                }
+            }
+            output_2.clear();
+            output_1.clear();
+        }
+    }
+
+public:
+
+    void rpq_const_s_to_var_o(const std::string &rpq,
+                              unordered_map<std::string, uint64_t> &predicates_map,
+                              std::vector<word_t> &B_array,
+                              uint64_t subject,
+                              std::vector<std::pair<uint64_t, uint64_t>> &output,
+                              uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
+        if (solve_without_automaton(rpq, predicates_map, subject, CONST_TO_VAR, n_predicates,
+                                    is_negated_pred, n_operators, is_a_path, output))
+            return;
+        RpqAutomata A = subject_side_automaton(rpq, predicates_map);
+        marked_predicates marks(L_P, A, B_array);
+        reach_from(A, B_array, subject, output, true, high_resolution_clock::now());
+    }
+
+    // Reports (subject, object) if some path from subject to object matches the RPQ.
     void rpq_const_s_to_const_o(const std::string &rpq,
                                 unordered_map<std::string, uint64_t> &predicates_map,
                                 std::vector<word_t> &B_array,
                                 uint64_t subject, uint64_t object,
                                 std::vector<std::pair<uint64_t, uint64_t>> &output) {
-        int64_t i = rpq.size() - 1;
-        std::string query = parse_reverse(rpq, i, predicates_map, real_max_P);
-        RpqAutomata A(query, predicates_map);
-
-        std::unordered_map<uint64_t, uint64_t> m = A.getB();
-        for (auto it = m.begin(); it != m.end(); it++)
-            L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
-
-        reaches(A, B_array, subject, object, output, true,
-                                high_resolution_clock::now());
-
-        for (auto it = m.begin(); it != m.end(); it++)
-            L_P.unmark<word_t>(it->first, B_array);
-    };
-
-    void rpq_var_s_to_const_o(const std::string &rpq,
-                              unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
-                              std::vector<word_t> &B_array,
-                              uint64_t initial_object,
-                              std::vector<std::pair<uint64_t, uint64_t>> &output_subjects,
-                              uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
-        std::string query, str_aux;
-
-        if (n_predicates == 1 and n_operators == 0) {
-            uint64_t predicate;
-            if (is_negated_pred)
-                predicate = predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
-            else
-                predicate = real_max_P + predicates_map.at(rpq);
-
-            // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
-
-            high_resolution_clock::time_point start = high_resolution_clock::now();
-            single_predicate_query(predicate, initial_object, VAR_TO_CONST, is_negated_pred,
-                                   output_subjects, start);
-            return;
-
-        } else {
-            if (is_a_path and n_operators == 1) {
-                high_resolution_clock::time_point start = high_resolution_clock::now();
-                path_query(rpq, initial_object, VAR_TO_CONST, predicates_map, output_subjects, start);
-                return;
-            }
-        }
-
-        int64_t iii = 0;
-        query = parse(rpq, iii, predicates_map, real_max_P);
-
-        RpqAutomata A(query, predicates_map);
-
-        // ToDo: actualmente asume que el arreglo B_array tiene espacio tambien para las hojas del WT
-        // Se puede cambiar y reducir el espacio del arreglo a la mitad, manejando las hojas con
-        // el unordered map
-        std::unordered_map<uint64_t, uint64_t> m = A.getB();
-        for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++) {
-            L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
-        }
-
-        high_resolution_clock::time_point start;
-        double total_time = 0.0;
-        duration<double> time_span;
-        start = high_resolution_clock::now();
-
-        reach_from(A, B_array, initial_object, output_subjects, false, start);
-
-        for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++) {
-            L_P.unmark<word_t>(it->first, B_array);
-        }
-    };
-
-    void rpq_var_to_var_os(const std::string &rpq,
-                           unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
-                           std::vector<word_t> &B_array,
-                           std::vector<std::pair<uint64_t, uint64_t>> &output_subjects,
-                           uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
-        std::string query, str_aux;
-
-        if (n_predicates == 1 and n_operators == 0) {
-            uint64_t predicate;
-            if (is_negated_pred)
-                predicate = predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
-            else
-                predicate = predicates_map.at(rpq);
-
-            // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
-            high_resolution_clock::time_point start = high_resolution_clock::now();
-            single_predicate_query(predicate, 0, VAR_TO_VAR, is_negated_pred,
-                                   output_subjects, start);
-            return;
-        } else {
-            if (is_a_path and n_operators == 1) {
-                high_resolution_clock::time_point start = high_resolution_clock::now();
-                path_query(rpq, 0, VAR_TO_VAR, predicates_map, output_subjects, start);
-                return;
-            }
-        }
-
-        int64_t i = 0;
-        query = parse(rpq, i, predicates_map, real_max_P);
-        RpqAutomata A(query, predicates_map);
-
-        // ToDo: actualmente asume que el arreglo B_array tiene espacio tambien para las hojas del WT
-        // Se puede cambiar y reducir el espacio del arreglo a la mitad, manejando las hojas con
-        // el unordered map
-        std::unordered_map<uint64_t, uint64_t> m = A.getB();
-        for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++)
-            L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
-
-        std::vector<uint64_t> object_vector_1;
-
-        high_resolution_clock::time_point start, stop;
-        double total_time = 0.0;
-        duration<double> time_span;
-        start = high_resolution_clock::now();
-
-        bool all = objects_reached(A, object_vector_1, B_array, start);
-
-        for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++)
-            L_P.unmark<word_t>(it->first, B_array);
-
-        str_aux.clear();
-
-        // then s -> o
-        std::string query2;
-
-        i = rpq.size() - 1;
-        query2 = parse_reverse(rpq, i, predicates_map, real_max_P);
-        RpqAutomata A2(query2, predicates_map);
-        m = A2.getB();
-
-        for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++)
-            L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
-
-        bool time_out = false;
-        if(all){
-            uint64_t sigma = (max_O > max_S) ? max_O : max_S;
-            for (i = 1; !time_out && i < sigma; i++)
-                time_out = reach_from(A2, B_array, i,
-                                                 output_subjects, true, start);
-        }else{
-            for (i = 0; !time_out && i < object_vector_1.size(); i++)
-                time_out = reach_from(A2, B_array, object_vector_1[i],
-                                                 output_subjects, true, start);
-        }
-
-        for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++)
-            L_P.unmark<word_t>(it->first, B_array);
-    };
-
-    void rpq_var_to_var_so(const std::string &rpq,
-                           unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
-                           std::vector<word_t> &B_array,
-                           std::vector<std::pair<uint64_t, uint64_t>> &output_subjects,
-                           uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
-        std::string query, str_aux;
-
-        if (n_predicates == 1 and n_operators == 0) {
-            uint64_t predicate;
-            if (is_negated_pred)
-                predicate = predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
-            else
-                predicate = predicates_map.at(rpq);
-
-            // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
-            high_resolution_clock::time_point start = high_resolution_clock::now();
-            single_predicate_query(predicate, 0, VAR_TO_VAR, is_negated_pred,
-                                   output_subjects, start);
-            return;
-        } else {
-            if (is_a_path and n_operators == 1) {
-                high_resolution_clock::time_point start = high_resolution_clock::now();
-                path_query(rpq, 0, VAR_TO_VAR, predicates_map, output_subjects, start);
-                return;
-            }
-        }
-
-        int64_t i = 0;
-        query = parse(rpq, i, predicates_map, real_max_P);
-        RpqAutomata A(query, predicates_map);
-
-        // ToDo: actualmente asume que el arreglo B_array tiene espacio tambien para las hojas del WT
-        // Se puede cambiar y reducir el espacio del arreglo a la mitad, manejando las hojas con
-        // el unordered map
-        std::unordered_map<uint64_t, uint64_t> m;
-        high_resolution_clock::time_point start, stop;
-        double total_time = 0.0;
-        duration<double> time_span;
-        start = high_resolution_clock::now();
-
-        str_aux.clear();
-
-        std::string query2;
-
-        i = rpq.size() - 1;
-        query2 = parse_reverse(rpq, i, predicates_map, real_max_P);
-
-        RpqAutomata A2(query2, predicates_map);
-        m = A2.getB();
-        for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++)
-            L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
-
-        std::vector<uint64_t> object_vector_2;
-
-        bool all = objects_reached(A2, object_vector_2, B_array, start);
-
-        for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++)
-            L_P.unmark<word_t>(it->first, B_array);
-
-        bool time_out = false;
-        m = A.getB();
-
-        for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++)
-            L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
-
-        if(all){
-            uint64_t sigma = (max_O > max_S) ? max_O : max_S;
-            for (i = 1; !time_out && i < sigma; i++)
-                time_out = reach_from(A, B_array, i,
-                                                 output_subjects, false, start);
-        }else{
-            for (i = 0; !time_out && i < object_vector_2.size(); i++)
-                time_out = reach_from(A, B_array, object_vector_2[i],
-                                                 output_subjects, false, start);
-        }
-
-        for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++)
-            L_P.unmark<word_t>(it->first, B_array);
-
-    };
-
-    void _rpq_var_to_var_splits_done(const std::string &rpq_l,const std::string &rpq_r,
-                                     const std::vector<uint64_t> &elements,
-                                     unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
-                                     std::vector<word_t> &B_array_l,
-                                     std::vector<word_t> &B_array_r,
-                                     bool first_left,
-                                     std::vector<std::pair<uint64_t, uint64_t>> &solution,
-                                     uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators,
-                                     bool is_a_path, high_resolution_clock::time_point start ){
-
-        if (!rpq_l.empty() && !rpq_r.empty()) {
-
-            //3.Solve RPQ1 and RPQ2 by using the selected ranges of objects (RPQ1 and RPQ2 exist)
-            std::vector<std::pair<uint64_t, uint64_t>> output_1, output_2;
-            int64_t p = 0;
-            int64_t p_rev = rpq_r.size() - 1;
-            std::string q_r = parse_reverse(rpq_r, p_rev, predicates_map, real_max_P);
-            std::string q_l = parse(rpq_l, p, predicates_map, real_max_P);
-
-            //4. Init automatas and B_arrays
-            RpqAutomata A_l = RpqAutomata(q_l, predicates_map);
-            RpqAutomata A_r = RpqAutomata(q_r, predicates_map);
-            std::unordered_map<uint64_t, uint64_t> m_l = A_l.getB();
-            for (auto it = m_l.begin(); it != m_l.end(); it++) {
-                L_P.mark<word_t>(it->first, B_array_l, (word_t) it->second);
-            }
-            std::unordered_map<uint64_t, uint64_t> m_r = A_r.getB();
-            for (auto it = m_r.begin(); it != m_r.end(); it++) {
-                L_P.mark<word_t>(it->first, B_array_r, (word_t) it->second);
-            }
-            bool const_to_var_l = false;
-            bool const_to_var_r = true;
-            bool time_out = false;
-            std::unordered_set<std::pair<uint64_t, uint64_t>> sol_set;
-            if(first_left){
-                for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
-                    //Starting with the left part
-                    const auto &e = elements[i];
-                    time_out = reach_from(A_l, B_array_l, e, output_1,
-                                                     const_to_var_l, start);
-                    if (output_1.empty()) continue; //There is no solution
-                    time_out = reach_from(A_r, B_array_r,
-                                                     e,output_2, const_to_var_r, start);
-                    auto stop = high_resolution_clock::now();
-                    auto total_time = duration_cast<seconds>(stop - start).count();
-                    time_out = (total_time > TIME_OUT);
-                    for (uint64_t i_r = 0; !time_out && i_r < output_2.size(); ++i_r) {
-                        for (uint64_t i_l = 0; !time_out && i_l < output_1.size(); ++i_l) {
-                            //Check duplicates
-                            auto it_set = sol_set.insert({output_1[i_l].first, output_2[i_r].second});
-                            if (it_set.second) {
-                                solution.emplace_back(output_1[i_l].first, output_2[i_r].second);
-                            }
-                            stop = high_resolution_clock::now();
-                            total_time = duration_cast<seconds>(stop - start).count();
-                            time_out = (total_time > TIME_OUT);
-                        }
-                    }
-                    output_2.clear();
-                    output_1.clear();
-                }
-            }else{
-                for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
-                    //Starting with the left part
-                    const auto &e = elements[i];
-                    //Starting with the right part
-                    time_out = reach_from(A_r, B_array_r, e, output_1,
-                                                     const_to_var_r, start);
-                    if (output_1.empty()) continue; //There is no solution
-                    time_out = reach_from(A_l, B_array_l,
-                                                     e, output_2, const_to_var_l, start);
-                    auto stop = high_resolution_clock::now();
-                    auto total_time = duration_cast<seconds>(stop - start).count();
-                    time_out = (total_time > TIME_OUT);
-                    for (uint64_t i_l = 0; !time_out && i_l < output_2.size(); ++i_l) {
-                        for (uint64_t i_r = 0; !time_out && i_r < output_1.size(); ++i_r) {
-                            //Check duplicates
-                            auto it_set = sol_set.insert({output_2[i_l].first, output_1[i_r].second});
-                            if (it_set.second) {
-                                solution.emplace_back(output_2[i_l].first, output_1[i_r].second);
-                            }
-                            stop = high_resolution_clock::now();
-                            total_time = duration_cast<seconds>(stop - start).count();
-                            time_out = (total_time > TIME_OUT);
-                        }
-                    }
-                    output_2.clear();
-                    output_1.clear();
-                }
-            }
-
-            //RPQ2: Unmark the NFA states
-            for (auto it = m_l.begin(); it != m_l.end(); it++) {
-                L_P.unmark<word_t>(it->first, B_array_l);
-            }
-            for (auto it = m_r.begin(); it != m_r.end(); it++) {
-                L_P.unmark<word_t>(it->first, B_array_r);
-            }
-
-        } else if (rpq_l.empty()) {
-            int64_t p = rpq_r.size() - 1;
-            std::string q_r = parse_reverse(rpq_r, p, predicates_map, real_max_P);
-            RpqAutomata A_r = RpqAutomata(q_r, predicates_map);
-
-            //RPQ2: Mark the NFA states
-            std::unordered_map<uint64_t, uint64_t> m = A_r.getB();
-            for (auto it = m.begin(); it != m.end(); it++) {
-                L_P.mark<word_t>(it->first, B_array_r, (word_t) it->second);
-            }
-
-            //Check the solutions from RPQ2
-            bool time_out = false;
-            for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
-                time_out = reach_from(A_r, B_array_r, elements[i],
-                                                 solution, true, start);
-            }
-            //RPQ2: Unmark the NFA states
-            for (auto it = m.begin(); it != m.end(); it++) {
-                L_P.unmark<word_t>(it->first, B_array_r);
-            }
-
-        } else { //rpq_r.empty()
-            int64_t p = 0;
-            std::string q_l = parse(rpq_l, p, predicates_map, real_max_P);
-            RpqAutomata A_l = RpqAutomata(q_l, predicates_map);
-
-            //RPQ1: Mark the NFA states
-            std::unordered_map<uint64_t, uint64_t> m = A_l.getB();
-            for (auto it = m.begin(); it != m.end(); it++) {
-                L_P.mark<word_t>(it->first, B_array_l, (word_t) it->second);
-            }
-
-            //Check the solutions from RPQ1
-            bool time_out = false;
-            for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
-                time_out = reach_from(A_l, B_array_l, elements[i],
-                                                 solution, false, start);
-            }
-            //RPQ1: Unmark the NFA states
-            for (auto it = m.begin(); it != m.end(); it++) {
-                L_P.unmark<word_t>(it->first, B_array_l);
-            }
-
-        }
+        RpqAutomata A = subject_side_automaton(rpq, predicates_map);
+        marked_predicates marks(L_P, A, B_array);
+        reaches(A, B_array, subject, object, output, true, high_resolution_clock::now());
     }
 
+    void rpq_var_s_to_const_o(const std::string &rpq,
+                              unordered_map<std::string, uint64_t> &predicates_map,
+                              std::vector<word_t> &B_array,
+                              uint64_t object,
+                              std::vector<std::pair<uint64_t, uint64_t>> &output,
+                              uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
+        if (solve_without_automaton(rpq, predicates_map, object, VAR_TO_CONST, n_predicates,
+                                    is_negated_pred, n_operators, is_a_path, output))
+            return;
+        RpqAutomata A = object_side_automaton(rpq, predicates_map);
+        marked_predicates marks(L_P, A, B_array);
+        reach_from(A, B_array, object, output, false, high_resolution_clock::now());
+    }
+
+    void rpq_var_to_var_os(const std::string &rpq,
+                           unordered_map<std::string, uint64_t> &predicates_map,
+                           std::vector<word_t> &B_array,
+                           std::vector<std::pair<uint64_t, uint64_t>> &output,
+                           uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
+        if (!solve_without_automaton(rpq, predicates_map, 0, VAR_TO_VAR, n_predicates,
+                                     is_negated_pred, n_operators, is_a_path, output))
+            var_to_var(rpq, predicates_map, B_array, output, true);
+    }
+
+    void rpq_var_to_var_so(const std::string &rpq,
+                           unordered_map<std::string, uint64_t> &predicates_map,
+                           std::vector<word_t> &B_array,
+                           std::vector<std::pair<uint64_t, uint64_t>> &output,
+                           uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
+        if (!solve_without_automaton(rpq, predicates_map, 0, VAR_TO_VAR, n_predicates,
+                                     is_negated_pred, n_operators, is_a_path, output))
+            var_to_var(rpq, predicates_map, B_array, output, false);
+    }
+
+    // Variable-to-variable RPQ with the splitting optimisation (Section 5.2);
+    // RPQs without mandatory positions are solved as a whole.
     void rpq_var_to_var_split(const std::string &rpq,
                               const std::string &query_type,
                               const uint64_t first_pred,
                               const uint64_t last_pred,
-                              unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
+                              unordered_map<std::string, uint64_t> &predicates_map,
                               std::vector<word_t> &B_array_l,
                               std::vector<word_t> &B_array_r,
                               std::vector<std::pair<uint64_t, uint64_t>> &solution,
                               uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path){
-
         paths = 0;
         RpqTree rpqTree(rpq, predicates_map, real_max_P);
         auto mand_data = rpqTree.getMandatoryData();
         if(mand_data.empty()){
             if (query_type[query_type.size() - 1] == '*' and query_type[0] != '*')
                 rpq_var_to_var_so(rpq, predicates_map, B_array_l, solution, n_predicates, is_negated_pred,
-                                        n_operators, false);
+                                  n_operators, false);
             else if (query_type[0] == '*' or query_type[0] == '+')
                 rpq_var_to_var_os(rpq, predicates_map, B_array_l, solution, n_predicates, is_negated_pred,
-                                        n_operators, false);
+                                  n_operators, false);
             else if (pred_selectivity(first_pred) <= pred_selectivity(last_pred))
                 rpq_var_to_var_so(rpq, predicates_map, B_array_l, solution, n_predicates, is_negated_pred,
-                                        n_operators, is_a_path);
+                                  n_operators, is_a_path);
             else
                 rpq_var_to_var_os(rpq, predicates_map, B_array_l, solution, n_predicates, is_negated_pred,
                                   n_operators, is_a_path);
         }else{
             std::string rpq_l, rpq_r;
             std::vector<uint64_t> elements;
-
-            high_resolution_clock::time_point start, stop;
-            double total_time = 0.0;
-            duration<double> time_span;
-            start = high_resolution_clock::now();
+            auto start = high_resolution_clock::now();
             bool first_left;
             std::tie(rpq_l, rpq_r) = split_rpq(rpqTree, mand_data, first_left, elements, n_predicates);
-            _rpq_var_to_var_splits_done(rpq_l, rpq_r, elements, predicates_map,
-                                        B_array_l, B_array_r, first_left, solution, n_predicates,
-                                        is_negated_pred, n_operators, is_a_path, start);
+            solve_split(rpq_l, rpq_r, elements, predicates_map, B_array_l, B_array_r, first_left,
+                        solution, start);
             std::cerr << "paths: " << paths << std::endl;  // traversed edges, for the experiments
         }
     }
@@ -1415,9 +1188,7 @@ public:
             auto pred_rev = pred_reverse(pred);
             get_elements(pred_rev, elements);
             std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_b-1);
-            _rpq_var_to_var_splits_done(rpq_l, rpq_r, elements, predicates_map,
-                                        B_array1, B_array2, true, solution, n_predicates,
-                                        is_negated_pred, n_operators, is_a_path, start);
+            solve_split(rpq_l, rpq_r, elements, predicates_map, B_array1, B_array2, true, solution, start);
             stop = high_resolution_clock::now();
             time_span = duration_cast<microseconds>(stop - start);
             total_time = time_span.count();
@@ -1431,9 +1202,7 @@ public:
                 get_elements(pred_rev, elements);
                 std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_b - 1);
 
-                _rpq_var_to_var_splits_done(rpq_l, rpq_r, elements, predicates_map,
-                                            B_array1, B_array2, false, solution, n_predicates,
-                                            is_negated_pred, n_operators, is_a_path, start);
+                solve_split(rpq_l, rpq_r, elements, predicates_map, B_array1, B_array2, false, solution, start);
 
                 stop = high_resolution_clock::now();
                 time_span = duration_cast<microseconds>(stop - start);
@@ -1455,9 +1224,7 @@ public:
             auto pred = pos_pred_vec[i].pred_e;
             get_elements(pred, elements);
             std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_e);
-            _rpq_var_to_var_splits_done(rpq_l, rpq_r, elements, predicates_map,
-                                        B_array1, B_array2, true, solution, n_predicates,
-                                        is_negated_pred, n_operators, is_a_path, start);
+            solve_split(rpq_l, rpq_r, elements, predicates_map, B_array1, B_array2, true, solution, start);
             stop = high_resolution_clock::now();
             time_span = duration_cast<microseconds>(stop - start);
             total_time = time_span.count();
@@ -1469,9 +1236,7 @@ public:
                 pred = pos_pred_vec[i].pred_e;
                 get_elements(pred, elements);
                 std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_e);
-                _rpq_var_to_var_splits_done(rpq_l, rpq_r, elements, predicates_map,
-                                            B_array1, B_array2, false, solution, n_predicates,
-                                            is_negated_pred, n_operators, is_a_path, start);
+                solve_split(rpq_l, rpq_r, elements, predicates_map, B_array1, B_array2, false, solution, start);
 
                 stop = high_resolution_clock::now();
                 time_span = duration_cast<microseconds>(stop - start);
@@ -1495,9 +1260,7 @@ public:
                 auto pred = pos_pred_vec[i].pred_e;
                 get_elements_intersection(pred_rev, pred, elements);
                 std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_e);
-                _rpq_var_to_var_splits_done(rpq_l, rpq_r, elements, predicates_map,
-                                            B_array1, B_array2, true, solution, n_predicates,
-                                            is_negated_pred, n_operators, is_a_path, start);
+                solve_split(rpq_l, rpq_r, elements, predicates_map, B_array1, B_array2, true, solution, start);
                 stop = high_resolution_clock::now();
                 time_span = duration_cast<microseconds>(stop - start);
                 total_time = time_span.count();
@@ -1510,9 +1273,7 @@ public:
                     pred = pos_pred_vec[i].pred_e;
                     get_elements_intersection(pred_rev, pred, elements);
                     std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_e);
-                    _rpq_var_to_var_splits_done(rpq_l, rpq_r, elements, predicates_map,
-                                                B_array1, B_array2, false, solution, n_predicates,
-                                                is_negated_pred, n_operators, is_a_path, start);
+                    solve_split(rpq_l, rpq_r, elements, predicates_map, B_array1, B_array2, false, solution, start);
                     stop = high_resolution_clock::now();
                     time_span = duration_cast<microseconds>(stop - start);
                     total_time = time_span.count();

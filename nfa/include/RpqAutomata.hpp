@@ -31,6 +31,10 @@ public:
 
    ~RpqAutomata(void);
 
+  // It owns the NFA data: not copyable.
+  RpqAutomata(const RpqAutomata &) = delete;
+  RpqAutomata &operator=(const RpqAutomata &) = delete;
+
   /* Returns wether the NFA was correctly constructed from the RPQ
     */
   inline bool isValid() { return _isValid; };
