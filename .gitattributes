@@ -1,0 +1,2 @@
+# The query drivers expect CRLF line endings (see docs/REFACTORING.md, B2).
+*.tsv -text

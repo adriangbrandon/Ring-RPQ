@@ -25,11 +25,12 @@ After the extended version of SDSL is installed, clone this repository and follo
 ```Bash
 git clone https://github.com/adriangbrandon/Ring-RPQ.git
 cd Ring-RPQ
-mkdir build
-cd build
-cmake ..
-make
+cmake -S . -B build -DSDSL_ROOT=<sdsl-install-prefix>   # default: $HOME
+cmake --build build
 ```
+
+The build type defaults to `Release` (`-O3`). Use `-DCMAKE_BUILD_TYPE=Debug` for debugging.
+The test suite and the performance baseline are described in `tests/README.md`.
 
 This shall create several executables:
 

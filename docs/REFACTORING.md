@@ -1,0 +1,74 @@
+# Refactoring plan
+
+Goal: a clean, maintainable code base without losing the performance reported
+in the paper (VLDBJ 2023, "Optimizing RPQs over a Compact Graph
+Representation").
+
+Rules for every step:
+
+1. `tests/regression.py` must pass: same solutions for every query, both
+   variants. A step that fixes a bug re-records the golden files in its own
+   commit, and the diff of `tests/golden` must only touch the queries that
+   now agree with the oracle.
+2. `tests/benchmark.py --compare` must stay within ±3 % of the baseline.
+3. Bug fixes and refactoring go in separate commits.
+
+## Phases
+
+| Phase | Content | Status |
+|---|---|---|
+| 0 | Safety net (oracle, golden files, benchmark) and build system | done |
+| 1 | Fix the bugs listed below; remove dead code | pending |
+| 2 | Merge `ring_rpq_basic`/`ring_rpq_split`; one generic traversal engine | pending |
+| 3 | Move query parsing and planning out of the index and the drivers | pending |
+| 4 | Move the RPQ primitives out of the SDSL fork | pending |
+| 5 | Hot-path optimisations, each one measured separately | pending |
+
+## Phase 0
+
+- `CMakeLists.txt` rewritten: `Release` by default (the old file forced
+  `Debug`, so the README build had no `-O3`), no hard-coded `x86_64` (it did not
+  link on Apple Silicon), SDSL located through `-DSDSL_ROOT=<prefix>`
+  (default `$HOME`). Flags as in the paper: `-O3 -funroll-loops`, plus
+  `-msse4.2` on x86-64. The old `-ffast-math` was dropped (it only affects the
+  floating-point selectivity estimates and was never active in practice).
+- The query drivers accept an optional third argument where every solution is
+  written as `query subject object` (sorted per query). Nothing else changed
+  in the sources; the golden files therefore describe the original behaviour.
+- `tests/`: oracle, dataset generator, regression suite, benchmark (see
+  `tests/README.md`).
+
+## Bugs found
+
+Confirmed by the regression suite (the golden files contain them):
+
+| # | Variant | Problem | Example |
+|---|---|---|---|
+| B1 | both | The query drivers abort with `std::out_of_range` when the query file ends with a newline (`do { getline; line.at(0) } while (!eof)`), i.e. SIGABRT. | every dataset (`exit -6` in `*.golden`) |
+| B2 | both | Query files must have CRLF line endings: the drivers strip the last character of each line. | `src/utilities/queries-prepare.cpp` exists only to add `\r` |
+| B3 | both | Constant-to-constant queries ignore the object constant and return everything reachable from the subject. 8 queries of `data/wikidata/paths.tsv` have this form. | `rand-small` q70 |
+| B4 | both | `?x ^p <c>` returns `(c, x)` instead of `(x, c)` (counts are right). | `rand-small` q130 |
+| B5 | split | Variable-to-variable queries: pairs reversed for some shapes (`^p`, `(p)+`, `(p)?`, ...), results lost when the expression has a top-level `|` or accepts the empty word, duplicates otherwise. | `metro` q2: `?x (l1)+\|(l2)+\|(l5)+ ?y` gives 0 results instead of 19 |
+| B6 | split | Queries with a constant whose expression accepts the empty word report the pair `(c, c)` twice (count +1). Affects the most frequent shape of the Wikidata log, `?x (p)* <c>`, whenever the constant itself is a solution. | `rand-small` q20 |
+
+Found by reading the code, still to be confirmed with a dedicated test:
+
+| # | Problem | Where |
+|---|---|---|
+| B7 | `word_t` is `uint16_t` but the automaton uses 64-bit masks: `(word_t) A.next(...)` silently truncates expressions with more than 15 positions. | `src/query_config.hpp` |
+| B8 | With more than one slice of table T, `next()` always uses `fwdTrans[0]` / `bwdTrans[0]` instead of `[i]`. | `nfa/src/RpqAutomata.cpp:47,50` |
+| B9 | `predicates_map[x]` (`operator[]`) inserts unknown predicates with id 0 instead of failing. | `src/parse_query.cpp`, `src/ring_rpq_*.hpp` |
+| B10 | `unmark` in the SDSL fork does not clear the leaf, leaving stale bits in B for the next query (extra work, the results stay correct). | SDSL fork, `wm_int.hpp` |
+| B11 | `while (!fp_C.eof())` reads the last value of C twice. | `src/bwt-C-nose.hpp:123` |
+| B12 | Memory from `new Tree*[m]` is released with `free()` (undefined behaviour); the NFA code mixes `malloc`/`new` throughout. | `nfa/src/RpqAutomata.cpp:62-67` |
+
+## Baseline
+
+The performance baseline is in `tests/baseline/` (see `tests/README.md` for
+how it was produced and how to regenerate it on another machine). Synthetic
+dataset: 50,000 nodes, 40 predicates, 120,000 edges, 412 queries with the
+shapes of the benchmark logs. Apple M1 Pro: basic 16.1 s, split 8.5 s per run.
+
+The synthetic data does not replace the real datasets: before closing the
+refactoring, the final version must also be compared with the original one on
+Wikidata and YAGO2s.

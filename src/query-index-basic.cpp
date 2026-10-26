@@ -1,6 +1,7 @@
 #include <iostream>
 #include "ring_rpq_basic.hpp"
 #include <fstream>
+#include <algorithm>
 #include <sdsl/construct.hpp>
 
 using namespace std;
@@ -12,7 +13,7 @@ using timer = std::chrono::high_resolution_clock;
 int main(int argc, char **argv) {
 
     if (argc < 3) {
-        cerr << "  Usage: " << argv[0] << " <ring-index-file> <queries-file>" << endl;
+        cerr << "  Usage: " << argv[0] << " <ring-index-file> <queries-file> [solutions-file]" << endl;
         exit(1);
     }
 
@@ -25,6 +26,9 @@ int main(int argc, char **argv) {
     std::ifstream ifs_SO(string(argv[1]) + ".SO", std::ifstream::in);
     std::ifstream ifs_P(string(argv[1]) + ".P", std::ifstream::in);
     std::ifstream ifs_q(argv[2], std::ifstream::in);
+    // Optional dump of every solution as "query subject object" (used by tests/regression.py)
+    std::ofstream ofs_solutions;
+    if (argc > 3) ofs_solutions.open(argv[3]);
     //std::ofstream ofs_SO("SO", std::ofstream::out);
 
     std::unordered_map<string, uint64_t> map_SO;
@@ -263,6 +267,12 @@ int main(int argc, char **argv) {
                 total_time = time_span.count();
 
                 cout << q << ";" << query_output.size() << ";" << (uint64_t) (total_time * 1000000000ULL) << endl;
+                if (ofs_solutions.is_open()) {
+                    std::sort(query_output.begin(), query_output.end());
+                    for (const auto &sol : query_output)
+                        ofs_solutions << q << " " << sol.first << " " << sol.second << "\n";
+                    ofs_solutions.flush();  // the legacy driver may abort at EOF
+                }
                 
             } else skip_flag = false;
         } else {
