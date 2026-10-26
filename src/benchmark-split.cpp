@@ -1,59 +1,7 @@
-#include <iostream>
-#include "ring_rpq.hpp"
-#include "query_input.hpp"
+// Experiment (Fig. 13, middle): times every split of each variable-to-variable RPQ.
 
-using namespace std;
-using namespace std::chrono;
+#include "query_driver.hpp"
 
 int main(int argc, char **argv) {
-
-    if (argc < 3) {
-        cerr << "  Usage: " << argv[0] << " <ring-index-file> <queries-file> [solutions-file]" << endl;
-        exit(1);
-    }
-
-    ring_rpq_bfs graph;
-    graph.load(string(argv[1]));
-    if (!graph.has_split_support()) {
-        cerr << "  The index has no support for splitting RPQs: build it with build-index-split" << endl;
-        exit(1);
-    }
-    cout << "  Index loaded " << (float) graph.size() / (graph.n_triples() / 2) << " bytes per triple" << endl;
-
-    const dictionary_type map_SO = load_dictionary(string(argv[1]) + ".SO");
-    const dictionary_type map_P = load_dictionary(string(argv[1]) + ".P");
-    std::ifstream ifs_q(argv[2]);
-    std::ofstream ofs_solutions;
-    if (argc > 3) ofs_solutions.open(argv[3]);
-
-    std::vector<std::pair<uint64_t, uint64_t>> query_output;
-    std::string line;
-    uint64_t q = 0;
-
-    while (std::getline(ifs_q, line)) {
-        q++;
-        if (line.find_first_not_of(" \t\r") == std::string::npos) continue;  // blank line
-        rpq_query ql = parse_query_line(line, map_SO, map_P, graph.n_graph_predicates());
-        if (!ql.valid) {
-            report_skipped(q);
-            continue;
-        }
-        if (automaton_states(ql) > 64) {
-            // Sets of NFA states are stored in 64-bit words at most.
-            cerr << "query " << q << " skipped: its automaton has " << automaton_states(ql)
-                 << " states, at most 64 are supported" << endl;
-            report_skipped(q);
-            continue;
-        }
-        query_output.clear();
-        const std::string &query_type = ql.query_type;
-        // Runs every possible split of variable-to-variable queries (Fig. 13, middle).
-        auto start = high_resolution_clock::now();
-        if (!ql.subject_is_const and !ql.object_is_const) {
-            graph.rpq_var_to_var_split_all(ql);
-        }
-        report_query(q, query_output, high_resolution_clock::now() - start, ofs_solutions);
-    }
-
-    return 0;
+    return run_query_driver(argc, argv, planner_mode::all_splits);
 }

@@ -931,27 +931,6 @@ private:
         return RpqAutomata(subject_side_expression(rpq), predicates_map);
     }
 
-    // A single predicate, or a concatenation of two, is solved directly with
-    // backward search, without automaton (Section 6.1). Returns false if the
-    // RPQ is not one of those.
-    bool solve_without_automaton(const rpq_query &query, uint64_t constant, uint64_t query_type,
-                                 std::vector<std::pair<uint64_t, uint64_t>> &output) {
-        if (query.n_predicates == 1 and query.n_operators == 0) {
-            const predicate_ref p = query.predicates[0];
-            uint64_t predicate = p.id;
-            if ((query_type == CONST_TO_VAR && p.inverse) || (query_type == VAR_TO_CONST && !p.inverse))
-                predicate += real_max_P;
-            single_predicate_query(predicate, constant, query_type, p.inverse, output,
-                                   high_resolution_clock::now());
-            return true;
-        }
-        if (query.is_a_path and query.n_operators == 1) {
-            path_query(query, constant, query_type, output, high_resolution_clock::now());
-            return true;
-        }
-        return false;
-    }
-
     // Variable-to-variable RPQs (Section 4.5): a first traversal from all the
     // nodes at once finds the nodes at one end that have some answer, then a
     // traversal from each of them reports the answers. With objects_first
@@ -1061,13 +1040,29 @@ private:
 
 public:
 
-    // Query evaluation. The strategy for each query is chosen by the planner
-    // (src/planner.hpp); every entry point solves directly the queries with a
-    // single predicate or a concatenation of two (solve_without_automaton).
+    // Query evaluation primitives. The strategy for each query is chosen by
+    // the planner (src/planner.hpp).
+
+    // A single predicate, without automaton (Section 6.1). For CONST_TO_VAR
+    // and VAR_TO_CONST, `constant` is the subject or object.
+    void single_predicate(const rpq_query &query, uint64_t constant, uint64_t query_type,
+                          std::vector<std::pair<uint64_t, uint64_t>> &output) {
+        const predicate_ref p = query.predicates[0];
+        uint64_t predicate = p.id;
+        if ((query_type == CONST_TO_VAR && p.inverse) || (query_type == VAR_TO_CONST && !p.inverse))
+            predicate += real_max_P;
+        single_predicate_query(predicate, constant, query_type, p.inverse, output,
+                               high_resolution_clock::now());
+    }
+
+    // A concatenation of two predicates, without automaton (Section 6.1).
+    void two_predicate_path(const rpq_query &query, uint64_t constant, uint64_t query_type,
+                            std::vector<std::pair<uint64_t, uint64_t>> &output) {
+        path_query(query, constant, query_type, output, high_resolution_clock::now());
+    }
 
     // <s> E ?y
     void rpq_const_s_to_var_o(const rpq_query &query, std::vector<std::pair<uint64_t, uint64_t>> &output) {
-        if (solve_without_automaton(query, query.subject_id, CONST_TO_VAR, output)) return;
         with_word_type(query.rpq, [&](auto word) {
             using word_t = decltype(word);
             auto &B = B_array<word_t>(0);
@@ -1090,7 +1085,6 @@ public:
 
     // ?x E <o>
     void rpq_var_s_to_const_o(const rpq_query &query, std::vector<std::pair<uint64_t, uint64_t>> &output) {
-        if (solve_without_automaton(query, query.object_id, VAR_TO_CONST, output)) return;
         with_word_type(query.rpq, [&](auto word) {
             using word_t = decltype(word);
             auto &B = B_array<word_t>(0);
@@ -1102,7 +1096,6 @@ public:
 
     // ?x E ?y, finding first the objects that have some answer.
     void rpq_var_to_var_os(const rpq_query &query, std::vector<std::pair<uint64_t, uint64_t>> &output) {
-        if (solve_without_automaton(query, 0, VAR_TO_VAR, output)) return;
         with_word_type(query.rpq, [&](auto word) {
             var_to_var(query.rpq, query.pred_map, B_array<decltype(word)>(0), output, true);
         });
@@ -1110,37 +1103,39 @@ public:
 
     // ?x E ?y, finding first the subjects that have some answer.
     void rpq_var_to_var_so(const rpq_query &query, std::vector<std::pair<uint64_t, uint64_t>> &output) {
-        if (solve_without_automaton(query, 0, VAR_TO_VAR, output)) return;
         with_word_type(query.rpq, [&](auto word) {
             var_to_var(query.rpq, query.pred_map, B_array<decltype(word)>(0), output, false);
         });
     }
 
-    // ?x E ?y with the splitting optimisation (Section 5.2); RPQs without
-    // mandatory positions are solved as a whole.
-    void rpq_var_to_var_split(const rpq_query &query, std::vector<std::pair<uint64_t, uint64_t>> &solution) {
-        const std::string &query_type = query.query_type;
-        paths = 0;
+    // How to split an RPQ (Section 5.2): its two halves, the splitting nodes
+    // and which half is solved first.
+    struct split_plan {
+        std::string rpq_l, rpq_r;
+        std::vector<uint64_t> elements;
+        bool first_left;
+        high_resolution_clock::time_point start;  // the time limit counts from here
+    };
+
+    // Chooses the split of an RPQ with the estimation of Eq. (9). Returns
+    // false if the RPQ has no mandatory position, so it cannot be split.
+    bool plan_split(const rpq_query &query, split_plan &plan) {
         RpqTree rpqTree(query.rpq, query.pred_map, real_max_P);
         auto mand_data = rpqTree.getMandatoryData();
-        if(mand_data.empty()){
-            if (query_type[query_type.size() - 1] == '*' and query_type[0] != '*')
-                rpq_var_to_var_so(query, solution);
-            else if (query_type[0] == '*' or query_type[0] == '+')
-                rpq_var_to_var_os(query, solution);
-            else if (pred_selectivity(query.first_pred_id) <= pred_selectivity(query.last_pred_id))
-                rpq_var_to_var_so(query, solution);
-            else
-                rpq_var_to_var_os(query, solution);
-        }else{
-            std::string rpq_l, rpq_r;
-            std::vector<uint64_t> elements;
-            auto start = high_resolution_clock::now();
-            bool first_left;
-            std::tie(rpq_l, rpq_r) = split_rpq(rpqTree, mand_data, first_left, elements, query.n_predicates);
-            solve_split_any(query.rpq, rpq_l, rpq_r, elements, query.pred_map, first_left, solution, start);
-            std::cerr << "paths: " << paths << std::endl;  // traversed edges, for the experiments
-        }
+        if (mand_data.empty()) return false;
+        plan.start = high_resolution_clock::now();
+        std::tie(plan.rpq_l, plan.rpq_r) = split_rpq(rpqTree, mand_data, plan.first_left, plan.elements,
+                                                     query.n_predicates);
+        return true;
+    }
+
+    // ?x E ?y split as planned.
+    void rpq_var_to_var_split(const rpq_query &query, const split_plan &plan,
+                              std::vector<std::pair<uint64_t, uint64_t>> &solution) {
+        paths = 0;
+        solve_split_any(query.rpq, plan.rpq_l, plan.rpq_r, plan.elements, query.pred_map, plan.first_left,
+                        solution, plan.start);
+        std::cerr << "paths: " << paths << std::endl;  // traversed edges, for the experiments
     }
 
     // Experiment of Fig. 13 (middle): solves the RPQ with every possible
