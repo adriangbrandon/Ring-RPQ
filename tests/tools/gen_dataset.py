@@ -152,6 +152,9 @@ def main():
     # go through the special cases of the drivers (single predicate, paths, ...).
     short = ['P', '%P', 'P/P', 'P/%P', '%P/P', 'P|P', 'P|%P', '(P)*', '(%P)+', '(P)?', 'P/(P)*']
     extra += [(s, rpq, o) for rpq in short for s in 'cv' for o in 'cv']
+    # Longer concatenations (the drivers have special cases by number of predicates).
+    longer = ['P/P/P', 'P/P/P/P', 'P/%P/P/P/P', '(P)*/P/P/P']
+    extra += [(s, rpq, o) for rpq in longer for s in 'cv' for o in 'cv']
 
     names, preds, triples = metro_graph()
     metro_queries = [

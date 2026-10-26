@@ -95,6 +95,7 @@ inline query_line parse_query_line(const std::string &raw, const dictionary_type
         } else if (c == '/') {
             ql.n_operators++;
             ql.query_type += c;
+            ql.is_or = false;
         } else if (c != ' ') {
             ql.n_operators++;
             if (c == '^') {
