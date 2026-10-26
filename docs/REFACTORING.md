@@ -21,7 +21,7 @@ Rules for every step:
 | 1 | Fix the bugs listed below; remove dead code | done (B10 deferred to phase 5) |
 | 2 | Merge `ring_rpq_basic`/`ring_rpq_split`; one generic traversal engine | done |
 | 3 | Move query parsing and planning out of the index and the drivers | done |
-| 4 | Move the RPQ primitives out of the SDSL fork | pending |
+| 4 | Bring the RPQ primitives into the project (SDSL untouched) | done |
 | 5 | Hot-path optimisations, each one measured separately | pending |
 
 ## Phase 0
@@ -84,7 +84,7 @@ Source layout after this phase:
 | `src/planner.hpp` | `solve(index, query, mode, output)`: every decision on how to evaluate an RPQ; modes `basic` (Ring/RingA), `split` (RingAB), `split_always` and `all_splits` (experiments) |
 | `src/ring_rpq.hpp` | the index: construction, storage and evaluation primitives (product-graph traversal, shortcuts without automaton, split planning with Eq. (9) and split evaluation) |
 | `src/query_driver.hpp`, `src/build_driver.hpp` | command-line drivers; the six executables are one-line mains |
-| `src/bwt*.hpp`, `src/selectivity.hpp`, `src/wt_helper.hpp` | wavelet-tree wrappers and the selectivity estimation |
+| `src/bwt*.hpp`, `src/selectivity.hpp`, `src/rpq_wavelet.hpp` | wavelet-tree wrappers, the selectivity estimation and (since phase 4) the wavelet-tree algorithms of Sections 4.1-4.2 |
 
 - The index no longer parses strings nor receives the predicate map and
   flags separately: it takes an `rpq_query`.
@@ -97,6 +97,24 @@ Source layout after this phase:
 Golden files, index files and the experiment drivers' output unchanged.
 Timing, interleaved against the end of phase 2: basic x0.995, split
 x1.012.
+
+## Phase 4
+
+The wavelet-tree algorithms of Sections 4.1 and 4.2 (marking array B,
+listing the active predicates, listing the subjects not yet visited and
+updating array S) are now project code in `src/rpq_wavelet.hpp`, written
+over the public interface of SDSL's wavelet matrix. The extended SDSL
+library is not modified and still provides them, but the project no longer
+calls those versions. It still depends on the extended library for generic
+utilities: `wm_int::all_values_in_range`, `wm_int::count_range_search_2d`
+and `initializable_array` (`sdsl/init_array.hpp`).
+
+The project's own helpers that were declared in namespace `sdsl`
+(`markD`, `intersect_nofreq`) moved to namespace `rpq_wavelet`.
+
+Golden files and experiment drivers' output unchanged. Timing,
+interleaved against the end of phase 3: basic x0.984, split x0.996 (the
+marking no longer computes unused ranks).
 
 ## Bugs found
 
@@ -118,7 +136,7 @@ Found by reading the code, still to be confirmed with a dedicated test:
 | B7 | `word_t` is `uint16_t` but the automaton uses 64-bit masks: `(word_t) A.next(...)` silently truncates expressions with more than 15 positions. | `src/query_config.hpp` |
 | B8 | With more than one slice of table T, `next()` always uses `fwdTrans[0]` / `bwdTrans[0]` instead of `[i]`. | `nfa/src/RpqAutomata.cpp:47,50` |
 | B9 | `predicates_map[x]` (`operator[]`) inserts unknown predicates with id 0 instead of failing. | `src/parse_query.cpp`, `src/ring_rpq_*.hpp` |
-| B10 (deferred) | `unmark` in the SDSL fork does not clear the leaf, leaving stale bits in B for the next query (extra work, the results stay correct). Deferred to phase 5: the fix must be measured first. | SDSL fork, `wm_int.hpp` |
+| B10 (deferred) | `unmark` does not clear the leaf, leaving stale bits in B for the next query (extra work, the results stay correct). Deferred to phase 5: the fix must be measured first. | `src/rpq_wavelet.hpp` (was the SDSL fork) |
 | B11 | `while (!fp_C.eof())` reads the last value of C twice. | `src/bwt-C-nose.hpp:123` |
 | B13 | Predicate IRIs were used as regular expressions when building the NFA pattern (`.` matched any character). | `nfa/src/RpqAutomata.cpp` |
 | B14 | The planner treated variable-to-variable concatenations of 4 or more predicates as disjunctions (`is_or` not cleared by `/`). | `src/query_input.hpp` |
