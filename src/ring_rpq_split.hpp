@@ -1131,6 +1131,7 @@ private:
 
         if (A.atFinal(current_D, BWD)) {
             solutions.emplace_back(initial_object, initial_object);
+            markD(initial_object, L_S.max_level(), D_array, current_D);
         }
 
         bool time_out = false;
@@ -1169,6 +1170,7 @@ private:
                                                             L_P.get_C(initial_object + 1) - 1), current_D});
         if (A.atFinal(current_D, BWD)) {
             solutions.emplace_back(initial_object, initial_object);
+            markD(initial_object, L_S.max_level(), D_array, current_D);
         }
 
         while (!ist_container.empty()) {
