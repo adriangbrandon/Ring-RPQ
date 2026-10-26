@@ -22,7 +22,7 @@ Rules for every step:
 | 2 | Merge `ring_rpq_basic`/`ring_rpq_split`; one generic traversal engine | done |
 | 3 | Move query parsing and planning out of the index and the drivers | done |
 | 4 | Bring the RPQ primitives into the project (SDSL untouched) | done |
-| 5 | Hot-path optimisations, each one measured separately | pending |
+| 5 | Hot-path optimisations, each one measured separately | done |
 
 ## Phase 0
 
@@ -48,9 +48,8 @@ a result bound, unused helpers and heuristics, commented-out code, unused
 files). Timing, interleaved against `phase0-baseline` on the queries
 whose results did not change: basic x0.999, split x1.016 (tolerance 3 %).
 
-Follow-ups noted for later phases: the hash of pairs used to remove
-duplicates is a plain XOR, so (a,b)/(b,a) collide and (a,a) hashes to 0
-(phase 5).
+Follow-up noted for phase 5: the hash of pairs used to remove duplicates
+was a plain XOR (fixed there).
 
 ## Phase 2
 
@@ -116,6 +115,38 @@ Golden files and experiment drivers' output unchanged. Timing,
 interleaved against the end of phase 3: basic x0.984, split x0.996 (the
 marking no longer computes unused ranks).
 
+## Phase 5
+
+Each change was measured on its own, interleaved against the previous
+commit (`tests/benchmark.py --against-build`, 5 runs; Apple M1 Pro,
+synthetic benchmark). Ratios new/previous on the queries over 1 ms (total
+time, geometric mean) and, since setup costs show there, on the queries
+under 1 ms (geometric mean).
+
+| Change | basic | split | under 1 ms | Kept |
+|---|---|---|---|---|
+| B10: `unmark` clears the leaf | 0.986 / 0.984 | 0.982 / 0.988 | - | yes |
+| Reuse the buffers of each traversal step | 0.936 / 0.970 | 0.936 / 0.976 | - | yes |
+| Own array S (`visited_states`), allocated per traversal | ~2 | ~2 | - | no: `calloc` zeroes recycled memory |
+| ... and reused (O(1) reset) by every traversal | 0.921 / 0.881 | 0.908 / 0.879 | - | yes |
+| Automaton transitions in a vector instead of `unordered_map` | 0.996 / 0.998 | 0.991 / 1.001 | - | no: noise |
+| Automaton pattern built without `std::regex` | 1.000 / 0.994 | 0.998 / 1.005 | 0.39 / 0.37 | yes |
+| Read the clock every 1024 iterations in output loops | 1.002 / 0.997 | 0.996 / 0.992 | - | no: noise (re-measure on Linux) |
+| Mixed hash of answer pairs (was XOR) | 1.001 / 0.999 | 0.991 / 0.997 | - | yes: the XOR hash is quadratic on (a,a) and on nearby ids (x500 at 40,000 pairs) |
+
+Whole phase, against the end of phase 4: basic 0.835 / 0.833, split
+0.847 / 0.846, queries under 1 ms 0.383 / 0.374.
+
+Whole refactoring, against `phase0-baseline` (queries whose results did
+not change): basic 0.834 / 0.817, split 0.860 / 0.880, queries under 1 ms
+0.238 / 0.240. The 63 split queries that were wrong before now take
+longer (4.7 s to 7.3 s in total) because they compute all the answers.
+
+Memory: the reused array S keeps its touched pages between queries (+3-4
+MB peak on the benchmark; bounded by the size of S, which the old code
+reserved on every traversal). The project no longer uses
+`sdsl::initializable_array`.
+
 ## Bugs found
 
 Confirmed by the regression suite (the golden files contain them):
@@ -136,7 +167,7 @@ Found by reading the code, still to be confirmed with a dedicated test:
 | B7 | `word_t` is `uint16_t` but the automaton uses 64-bit masks: `(word_t) A.next(...)` silently truncates expressions with more than 15 positions. | `src/query_config.hpp` |
 | B8 | With more than one slice of table T, `next()` always uses `fwdTrans[0]` / `bwdTrans[0]` instead of `[i]`. | `nfa/src/RpqAutomata.cpp:47,50` |
 | B9 | `predicates_map[x]` (`operator[]`) inserts unknown predicates with id 0 instead of failing. | `src/parse_query.cpp`, `src/ring_rpq_*.hpp` |
-| B10 (deferred) | `unmark` does not clear the leaf, leaving stale bits in B for the next query (extra work, the results stay correct). Deferred to phase 5: the fix must be measured first. | `src/rpq_wavelet.hpp` (was the SDSL fork) |
+| B10 | `unmark` did not clear the leaf, leaving stale bits in B for the next query (extra work, the results stay correct). Fixed in phase 5 (1.5 % faster). | `src/rpq_wavelet.hpp` (was the SDSL fork) |
 | B11 | `while (!fp_C.eof())` reads the last value of C twice. | `src/bwt-C-nose.hpp:123` |
 | B13 | Predicate IRIs were used as regular expressions when building the NFA pattern (`.` matched any character). | `nfa/src/RpqAutomata.cpp` |
 | B14 | The planner treated variable-to-variable concatenations of 4 or more predicates as disjunctions (`is_or` not cleared by `/`). | `src/query_input.hpp` |
