@@ -20,7 +20,7 @@ Rules for every step:
 | 0 | Safety net (oracle, golden files, benchmark) and build system | done |
 | 1 | Fix the bugs listed below; remove dead code | done (B10 deferred to phase 5) |
 | 2 | Merge `ring_rpq_basic`/`ring_rpq_split`; one generic traversal engine | done |
-| 3 | Move query parsing and planning out of the index and the drivers | pending |
+| 3 | Move query parsing and planning out of the index and the drivers | done |
 | 4 | Move the RPQ primitives out of the SDSL fork | pending |
 | 5 | Hot-path optimisations, each one measured separately | pending |
 
@@ -73,6 +73,30 @@ duplicates is a plain XOR, so (a,b)/(b,a) collide and (a,a) hashes to 0
 
 Timing, interleaved against the end of phase 1: basic x1.004, split
 x1.001 (each step was also measured on its own; all within noise).
+
+## Phase 3
+
+Source layout after this phase:
+
+| File | Role |
+|---|---|
+| `src/rpq_query.hpp` | `rpq_query`: a parsed RPQ (constants, predicate list, predicate map, features) and the expressions its automata are built from |
+| `src/planner.hpp` | `solve(index, query, mode, output)`: every decision on how to evaluate an RPQ; modes `basic` (Ring/RingA), `split` (RingAB), `split_always` and `all_splits` (experiments) |
+| `src/ring_rpq.hpp` | the index: construction, storage and evaluation primitives (product-graph traversal, shortcuts without automaton, split planning with Eq. (9) and split evaluation) |
+| `src/query_driver.hpp`, `src/build_driver.hpp` | command-line drivers; the six executables are one-line mains |
+| `src/bwt*.hpp`, `src/selectivity.hpp`, `src/wt_helper.hpp` | wavelet-tree wrappers and the selectivity estimation |
+
+- The index no longer parses strings nor receives the predicate map and
+  flags separately: it takes an `rpq_query`.
+- The strategy choices that were repeated in the drivers (and partly in
+  the index) are in the planner, branch by branch as in the original code.
+- B13b: `RpqTree` also used IRIs as regular expressions (fixed, unit test).
+- The index construction driver read the triples with a `while (!eof)`
+  loop compensated by dropping a repeated last triple; fixed.
+
+Golden files, index files and the experiment drivers' output unchanged.
+Timing, interleaved against the end of phase 2: basic x0.995, split
+x1.012.
 
 ## Bugs found
 
