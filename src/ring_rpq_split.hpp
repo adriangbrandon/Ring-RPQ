@@ -1923,6 +1923,28 @@ public:
         }
     };
 
+    // Solves an RPQ whose subject and object are both constants: reports
+    // (subject, object) if some path from subject to object matches the RPQ.
+    void rpq_const_s_to_const_o(const std::string &rpq,
+                                unordered_map<std::string, uint64_t> &predicates_map,
+                                std::vector<word_t> &B_array,
+                                uint64_t subject, uint64_t object,
+                                std::vector<std::pair<uint64_t, uint64_t>> &output) {
+        int64_t i = rpq.size() - 1;
+        std::string query = parse_reverse(rpq, i, predicates_map, real_max_P);
+        RpqAutomata A(query, predicates_map);
+
+        std::unordered_map<uint64_t, uint64_t> m = A.getB();
+        for (auto it = m.begin(); it != m.end(); it++)
+            L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
+
+        _rpq_const_s_to_const_o(A, predicates_map, B_array, subject, object, output, true,
+                                high_resolution_clock::now());
+
+        for (auto it = m.begin(); it != m.end(); it++)
+            L_P.unmark<word_t>(it->first, B_array);
+    };
+
     void rpq_var_s_to_const_o(const std::string &rpq,
                               unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
                               std::vector<word_t> &B_array,

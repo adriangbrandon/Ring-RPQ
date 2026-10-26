@@ -67,6 +67,9 @@ int main(int argc, char **argv) {
             else
                 graph.rpq_var_to_var_os(query, ql.pred_map, B_array, query_output, ql.n_predicates,
                                         ql.is_negated_pred, ql.n_operators, ql.is_a_path);
+        } else if (ql.subject_is_const and ql.object_is_const) {
+            graph.rpq_const_s_to_const_o(query, ql.pred_map, B_array, ql.subject_id, ql.object_id,
+                                         query_output);
         } else if (ql.subject_is_const) {
             graph.rpq_const_s_to_var_o(query, ql.pred_map, B_array, ql.subject_id, query_output,
                                        ql.n_predicates, ql.is_negated_pred, ql.n_operators, ql.is_a_path);
