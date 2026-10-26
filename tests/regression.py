@@ -79,7 +79,7 @@ def oracle_solutions(dataset_dir, queries):
             for q, line in queries.items()}
 
 
-def run_variant(build_dir, dataset_dir, variant, work):
+def run_variant(build_dir, dataset_dir, variant, work, queries=None):
     os.makedirs(work, exist_ok=True)
     for name in ('graph.dat', 'graph.dat.SO', 'graph.dat.P'):
         shutil.copy(os.path.join(dataset_dir, name), work)
@@ -88,7 +88,7 @@ def run_variant(build_dir, dataset_dir, variant, work):
                    check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     sol_path = os.path.join(work, 'solutions.txt')
     proc = subprocess.run([os.path.join(build_dir, f'query-index-{variant}'), dat,
-                           os.path.join(dataset_dir, 'queries.tsv'), sol_path],
+                           queries or os.path.join(dataset_dir, 'queries.tsv'), sol_path],
                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
     return read_solutions(sol_path), proc.returncode
 
@@ -166,6 +166,17 @@ def main():
                         if unique[q - 1] != oracle[q - 1]
                         or len(sols.get(q, ())) != len(set(sols.get(q, ())))]
             oracle_failures += len(disagree)
+
+            if variant == 'basic':
+                # The same queries with LF line endings must give the same results.
+                lf_path = os.path.join(work_root, ds, 'queries-lf.tsv')
+                with open(lf_path, 'w', newline='\n') as f:
+                    f.writelines(line.rstrip('\r\n') + '\n' for line in queries.values())
+                lf_sols, lf_code = run_variant(build_dir, dataset_dir, variant,
+                                               os.path.join(work_root, ds, 'basic-lf'), lf_path)
+                if summary_lines(lf_sols, n) + [f'exit {lf_code}'] != summary:
+                    status += '; FAIL with LF line endings'
+                    golden_failures += 1
             print(f'{ds:12s} {variant:5s} golden: {status}; '
                   f'oracle: {n - len(disagree)}/{n} queries agree')
             if args.details and disagree:

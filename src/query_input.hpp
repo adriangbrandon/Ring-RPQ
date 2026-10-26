@@ -8,7 +8,6 @@
 #include <cstdint>
 #include <fstream>
 #include <iostream>
-#include <sstream>
 #include <string>
 #include <unordered_map>
 #include <utility>
@@ -48,103 +47,66 @@ struct query_line {
     uint64_t last_pred_id = 0;
 };
 
-inline query_line parse_query_line(std::string line, const dictionary_type &map_SO,
+inline query_line parse_query_line(const std::string &raw, const dictionary_type &map_SO,
                                    const dictionary_type &map_P) {
     query_line ql;
-    bool skip_flag = false;
-    std::string s_aux;
-    std::stringstream X(line);
+    // Accept both LF and CRLF line endings.
+    const auto end = raw.find_last_not_of(" \t\r\n");
+    if (end == std::string::npos) return ql;
+    const std::string line = raw.substr(0, end + 1);
+    const auto first_space = line.find(' ');
+    const auto last_space = line.rfind(' ');
+    if (first_space == std::string::npos || first_space == last_space) return ql;
+    const std::string subject = line.substr(0, first_space);
+    const std::string object = line.substr(last_space + 1);
+    const std::string rpq = line.substr(first_space + 1, last_space - first_space - 1);
 
-    if (line.at(0) == '?') {
-        X >> s_aux;
-        if (line.at(line.size() - 3) == '?') {
-            line.pop_back();
-            line.pop_back();
-            line.pop_back();
-        } else {
-            ql.object_is_const = true;
-            std::string s_aux_2;
-            uint64_t i = line.size() - 1;
-            while (line.at(i) != ' ') i--;
-            i++;
-            while (i < line.size() - 1)
-                s_aux_2 += line.at(i++);
-            auto it = map_SO.find(s_aux_2);
-            if (it != map_SO.end()) {
-                ql.object_id = it->second;
-                for (i = 0; i < s_aux_2.size() + 1; i++) line.pop_back();
-            } else
-                skip_flag = true;
-        }
-    } else {
+    if (subject[0] != '?') {
         ql.subject_is_const = true;
-        X >> s_aux;
-        auto it = map_SO.find(s_aux);
-        if (it != map_SO.end())
-            ql.subject_id = it->second;
-        else
-            skip_flag = true;
-
-        if (line.at(line.size() - 3) == '?') {
-            line.pop_back();
-            line.pop_back();
-            line.pop_back();
-        } else {
-            ql.object_is_const = true;
-            std::string s_aux_2;
-            uint64_t i = line.size() - 2;
-            while (line.at(i) != ' ') i--;
-            i++;
-            while (i < line.size() - 1)
-                s_aux_2 += line.at(i++);
-            auto it_o = map_SO.find(s_aux_2);
-            if (it_o != map_SO.end()) {
-                ql.object_id = it_o->second;
-                for (i = 0; i < s_aux_2.size() + 1; i++) line.pop_back();
-            } else
-                skip_flag = true;
-        }
+        auto it = map_SO.find(subject);
+        if (it == map_SO.end()) return ql;
+        ql.subject_id = it->second;
     }
-    if (skip_flag) return ql;
+    if (object[0] != '?') {
+        ql.object_is_const = true;
+        auto it = map_SO.find(object);
+        if (it == map_SO.end()) return ql;
+        ql.object_id = it->second;
+    }
 
-    std::stringstream X_a(line);
-    X_a >> s_aux;  // the subject
-    X_a >> s_aux;
-    do {
-        for (uint64_t i = 0; i < s_aux.size(); i++) {
-            const char c = s_aux.at(i);
-            if (c == '<') {
-                std::string s_aux_2, s_aux_3;
-                while (s_aux.at(i) != '>') s_aux_2 += s_aux.at(i++);
-                s_aux_2 += s_aux.at(i);
-                if (s_aux_2[1] == '%') {
-                    s_aux_3 = "<" + s_aux_2.substr(2, s_aux_2.size() - 1);
-                    ql.is_negated_pred = true;
-                } else {
-                    s_aux_3 = s_aux_2;
-                }
-                auto it = map_P.find(s_aux_3);
-                if (it == map_P.end()) return ql;
-                ql.rpq += s_aux_2;
-                ql.last_pred_id = ql.pred_map[s_aux_3] = it->second;
-                ql.n_predicates++;
-                if (ql.n_predicates == 1) ql.first_pred_id = it->second;
-            } else if (c != '/' && c != ' ') {
-                ql.n_operators++;
-                if (c == '^') {
-                    ql.rpq += '%';
-                } else {
-                    ql.rpq += c;
-                    if (c != '(' && c != ')') ql.query_type += c;
-                    ql.is_a_path = false;
-                    if (c != '|') ql.is_or = false;
-                }
-            } else if (c == '/') {
-                ql.n_operators++;
-                ql.query_type += c;
+    for (uint64_t i = 0; i < rpq.size(); i++) {
+        const char c = rpq[i];
+        if (c == '<') {
+            const auto close = rpq.find('>', i);
+            if (close == std::string::npos) return ql;
+            const std::string pred = rpq.substr(i, close - i + 1);  // <iri> or <%iri>
+            i = close;
+            std::string name = pred;
+            if (pred[1] == '%') {
+                name = "<" + pred.substr(2);
+                ql.is_negated_pred = true;
+            }
+            auto it = map_P.find(name);
+            if (it == map_P.end()) return ql;
+            ql.rpq += pred;
+            ql.last_pred_id = ql.pred_map[name] = it->second;
+            ql.n_predicates++;
+            if (ql.n_predicates == 1) ql.first_pred_id = it->second;
+        } else if (c == '/') {
+            ql.n_operators++;
+            ql.query_type += c;
+        } else if (c != ' ') {
+            ql.n_operators++;
+            if (c == '^') {
+                ql.rpq += '%';
+            } else {
+                ql.rpq += c;
+                if (c != '(' && c != ')') ql.query_type += c;
+                ql.is_a_path = false;
+                if (c != '|') ql.is_or = false;
             }
         }
-    } while (X_a >> s_aux);
+    }
 
     ql.valid = true;
     return ql;
