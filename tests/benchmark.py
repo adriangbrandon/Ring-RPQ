@@ -95,6 +95,10 @@ def compare(baseline, current, tolerance):
     worst = sorted(((current[q]['ns'] / baseline[q]['ns'], q) for q in same
                     if baseline[q]['ns'] >= MIN_NS), reverse=True)[:5]
     print('  slowest relative queries: ' + ', '.join(f'q{q} x{r:.2f}' for r, q in worst))
+    short = [current[q]['ns'] / baseline[q]['ns'] for q in same if 0 < baseline[q]['ns'] < MIN_NS]
+    if short:
+        print(f'  geometric mean of per-query ratios ({len(short)} queries < {MIN_NS / 1e6:g} ms, '
+              f'dominated by per-query setup): {geomean(short):.3f}')
     if total_ratio > 1 + tolerance or gm > 1 + tolerance:
         print(f'SLOWER than baseline beyond tolerance ({tolerance:.0%})')
         ok = False
