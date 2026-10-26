@@ -141,7 +141,9 @@ def main():
         n = len(queries)
 
         oracle_path = os.path.join(args.golden, f'{ds}.oracle')
-        if args.update or not os.path.exists(oracle_path):
+        stale = not os.path.exists(oracle_path) or len(read_summary(oracle_path)) != n
+        if args.update or stale:
+            # The oracle only depends on the dataset: recompute it when the queries change.
             with open(oracle_path, 'w') as f:
                 f.write('\n'.join(summary_lines(oracle_solutions(dataset_dir, queries), n)) + '\n')
         oracle = read_summary(oracle_path)
