@@ -46,18 +46,71 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 
 #include <algorithm>
 #include <cstdint>
+#include <cstdlib>
+#include <memory>
+#include <new>
 #include <stack>
 #include <tuple>
 #include <utility>
 #include <vector>
-#include <sdsl/init_array.hpp>
 #include <sdsl/wt_helper.hpp>
 
 namespace rpq_wavelet {
 
     using sdsl::range_type;
     using sdsl::range_vec_type;
-    using sdsl::initializable_array;
+
+    // Array of n words that starts with all entries equal to 0 without
+    // initializing its memory, and can be reset to all-zero in O(1). It is
+    // array S of Section 4.2: one entry per node of the wavelet tree of L_S.
+    // As sdsl::initializable_array, it keeps a bit per entry telling whether
+    // it was written, in an array of words that is itself lazily initialized
+    // (a block is valid if it is in the stack of written blocks). Unlike it,
+    // it has no bounds checks and can be reused.
+    template<class word_t>
+    class visited_states {
+        struct free_deleter { void operator()(void *p) const { std::free(p); } };
+        template<class T>
+        static std::unique_ptr<T[], free_deleter> zeroed(uint64_t n) {
+            void *p = std::calloc(n, sizeof(T));  // pages are zeroed lazily by the OS
+            if (!p) throw std::bad_alloc();
+            return std::unique_ptr<T[], free_deleter>(static_cast<T *>(p));
+        }
+
+        std::unique_ptr<word_t[], free_deleter> values;  // values[i] is meaningful if bit i is set
+        std::unique_ptr<uint64_t[], free_deleter> bits;  // written entries of each block of 64
+        std::unique_ptr<uint64_t[], free_deleter> where; // position of each block in `blocks`
+        std::unique_ptr<uint64_t[], free_deleter> blocks;// blocks written since the last reset
+        uint64_t top = 0;
+
+        bool valid(uint64_t b) const { return where[b] < top && blocks[where[b]] == b; }
+
+    public:
+        explicit visited_states(uint64_t n)
+                : values(zeroed<word_t>(n)), bits(zeroed<uint64_t>(n / 64 + 1)),
+                  where(zeroed<uint64_t>(n / 64 + 1)), blocks(zeroed<uint64_t>(n / 64 + 1)) {}
+
+        word_t atPos(uint64_t i) const {
+            const uint64_t b = i >> 6;
+            return (valid(b) && ((bits[b] >> (i & 63)) & 1)) ? values[i] : 0;
+        }
+
+        word_t &operator[](uint64_t i) {
+            const uint64_t b = i >> 6, mask = 1ULL << (i & 63);
+            if (!valid(b)) {
+                where[b] = top;
+                blocks[top++] = b;
+                bits[b] = 0;
+            }
+            if (!(bits[b] & mask)) {
+                bits[b] |= mask;
+                values[i] = 0;
+            }
+            return values[i];
+        }
+
+        void reset() { top = 0; }
+    };
 
     // Adds B_c to B at leaf c and at all its ancestors (Section 4.1). Each
     // entry is the union of the states of the predicates below the node.
@@ -122,7 +175,7 @@ namespace rpq_wavelet {
     // already visited with all the states of D are pruned. Returns S[v].
     template<class t_wt, class word_t>
     word_t active_subjects_rec(const t_wt &wt, const typename t_wt::node_type &v, range_type r,
-                               uint64_t ilb, initializable_array<word_t> &S, word_t D, uint64_t pos,
+                               uint64_t ilb, visited_states<word_t> &S, word_t D, uint64_t pos,
                                std::vector<std::tuple<uint64_t, word_t, std::pair<uint64_t, uint64_t>>> &res) {
         word_t Dtemp = S.atPos(pos);
         if ((Dtemp | D) == Dtemp) return Dtemp;
@@ -151,7 +204,7 @@ namespace rpq_wavelet {
     }
 
     template<class t_wt, class word_t>
-    void active_subjects(const t_wt &wt, uint64_t lb, uint64_t rb, initializable_array<word_t> &S, word_t D,
+    void active_subjects(const t_wt &wt, uint64_t lb, uint64_t rb, visited_states<word_t> &S, word_t D,
                          std::vector<std::tuple<uint64_t, word_t, std::pair<uint64_t, uint64_t>>> &res) {
         if (lb <= rb) active_subjects_rec(wt, wt.root(), {lb, rb}, 0, S, D, 1, res);
     }
@@ -160,7 +213,7 @@ namespace rpq_wavelet {
     // (array S of Section 4.2): adds to S[c] the states of D it did not have
     // and updates the intersections stored at its ancestors.
     template<class word_t>
-    void markD(uint64_t c, uint64_t max_level, initializable_array<word_t>& D_wt, word_t D){
+    void markD(uint64_t c, uint64_t max_level, visited_states<word_t>& D_wt, word_t D){
 
         uint64_t pos = 1, mid;
         range_type sigma = range_type{0, (1ULL << max_level) -1};

@@ -25,7 +25,6 @@
 #include <unordered_set>
 #include <stdio.h>
 #include <stdlib.h>
-#include <sdsl/init_array.hpp>
 
 #include "bwt.hpp"
 #include "bwt-C-nose.hpp"
@@ -78,6 +77,10 @@ class ring_rpq {
 
     // Arrays B of Section 4.1 (two, for the halves of a split RPQ) for each word size.
     std::tuple<std::vector<uint16_t>, std::vector<uint32_t>, std::vector<uint64_t>> B_arrays[2];
+    // Array S of Section 4.2 for each word size, reused (and reset) by every traversal.
+    std::tuple<std::unique_ptr<rpq_wavelet::visited_states<uint16_t>>,
+               std::unique_ptr<rpq_wavelet::visited_states<uint32_t>>,
+               std::unique_ptr<rpq_wavelet::visited_states<uint64_t>>> S_arrays;
 
 public:
 
@@ -349,6 +352,15 @@ private:
         return B;
     }
 
+    // Array S, empty. Traversals do not nest, so one per word size suffices.
+    template<class word_t>
+    rpq_wavelet::visited_states<word_t> &S_array() {
+        auto &S = std::get<std::unique_ptr<rpq_wavelet::visited_states<word_t>>>(S_arrays);
+        if (!S) S.reset(new rpq_wavelet::visited_states<word_t>(4 * (max_O + 1)));
+        else S->reset();
+        return *S;
+    }
+
     // Calls f(word_t()) with the narrowest word that holds the NFA states of
     // the RPQ: at most one per predicate plus the initial state (B7).
     template<class F>
@@ -417,7 +429,7 @@ private:
 
     template<class word_t, class Visitor>
     bool next_step(RpqAutomata &A, std::vector<word_t> &B_array,
-                   initializable_array<word_t> &D_array,
+                   rpq_wavelet::visited_states<word_t> &D_array,
                    word_t current_D, bwt_interval &I_p,
                    container_type<word_t> &ist_container, step_buffers<word_t> &buffers, Visitor &visit) {
         auto &pred_vec = buffers.predicates;
@@ -449,7 +461,7 @@ private:
     // deadline expires (checked after every step; it wins over a stop).
     template<class word_t, class Visitor>
     traversal_end traverse(RpqAutomata &A, std::vector<word_t> &B_array,
-                           initializable_array<word_t> &D_array,
+                           rpq_wavelet::visited_states<word_t> &D_array,
                            container_type<word_t> &ist_container, const deadline &limit, Visitor visit) {
         step_buffers<word_t> buffers;
         while (!ist_container.empty()) {
@@ -470,7 +482,7 @@ private:
     template<class word_t>
     bool objects_reached(RpqAutomata &A, std::vector<uint64_t> &objects,
                          std::vector<word_t> &B_array, high_resolution_clock::time_point start) {
-        initializable_array<word_t> D_array(4 * (max_O + 1), 0);
+        auto &D_array = S_array<word_t>();
         word_t current_D = (word_t) A.getFinalStates();
         if (A.atFinal(current_D, BWD)) return true;
 
@@ -488,7 +500,7 @@ private:
     bool reach_from(RpqAutomata &A, std::vector<word_t> &B_array, uint64_t node,
                     std::vector<std::pair<uint64_t, uint64_t>> &solutions,
                     bool node_is_subject, high_resolution_clock::time_point start) {
-        initializable_array<word_t> D_array(4 * (max_O + 1), 0);
+        auto &D_array = S_array<word_t>();
         container_type<word_t> ist_container;
         word_t current_D = (word_t) A.getFinalStates();
         ist_container.push(interval_state<word_t>{bwt_interval(L_P.get_C(node), L_P.get_C(node + 1) - 1),
@@ -511,7 +523,7 @@ private:
     bool reaches(RpqAutomata &A, std::vector<word_t> &B_array, uint64_t from, uint64_t to,
                  std::vector<std::pair<uint64_t, uint64_t>> &solutions,
                  bool from_is_subject, high_resolution_clock::time_point start) {
-        initializable_array<word_t> D_array(4 * (max_O + 1), 0);
+        auto &D_array = S_array<word_t>();
         container_type<word_t> ist_container;
         word_t current_D = (word_t) A.getFinalStates();
         ist_container.push(interval_state<word_t>{bwt_interval(L_P.get_C(from), L_P.get_C(from + 1) - 1),

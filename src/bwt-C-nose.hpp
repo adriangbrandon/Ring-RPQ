@@ -133,7 +133,7 @@ class bwt_nose
 
         // Section 4.2: distinct symbols of [lb, rb] not yet visited with all the states of D.
         template <typename word_t>
-        void active_subjects(uint64_t lb, uint64_t rb, initializable_array<word_t>& D_wt, word_t D,
+        void active_subjects(uint64_t lb, uint64_t rb, rpq_wavelet::visited_states<word_t>& D_wt, word_t D,
                              std::vector<std::tuple<uint64_t, word_t, std::pair<uint64_t,uint64_t>>>& res_vec) const
         {
             rpq_wavelet::active_subjects(L, lb, rb, D_wt, D, res_vec);
