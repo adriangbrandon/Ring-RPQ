@@ -28,9 +28,9 @@ int main(int argc, char **argv) {
     std::string line;
     uint64_t q = 0;
 
-    do {
-        getline(ifs_q, line);
+    while (std::getline(ifs_q, line)) {
         q++;
+        if (line.find_first_not_of(" \t\r") == std::string::npos) continue;  // blank line
         query_line ql = parse_query_line(line, map_SO, map_P);
         if (!ql.valid) {
             report_skipped(q);
@@ -71,7 +71,7 @@ int main(int argc, char **argv) {
                                        ql.n_predicates, ql.is_negated_pred, ql.n_operators, ql.is_a_path);
         }
         report_query(q, query_output, high_resolution_clock::now() - start, ofs_solutions);
-    } while (!ifs_q.eof());
+    }
 
     return 0;
 }
