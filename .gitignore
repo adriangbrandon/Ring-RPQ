@@ -6,3 +6,4 @@ cmake-build-debug/
 /data/
 __pycache__/
 !tests/data/
+validation-out/
