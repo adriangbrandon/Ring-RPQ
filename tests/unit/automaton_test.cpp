@@ -1,0 +1,80 @@
+// Checks RpqAutomata::next when table T is split in several slices (B8):
+// the result must not depend on the width of the slices.
+
+#include <cstdint>
+#include <iostream>
+#include <random>
+#include <string>
+#include <unordered_map>
+#include <vector>
+#include "RpqAutomata.hpp"
+
+extern int OptDetWidth;
+
+namespace {
+
+const std::unordered_map<std::string, uint64_t> predicates = {
+        {"<a>", 1}, {"<b>", 2}, {"<c>", 3}, {"<%a>", 4}};
+
+std::string chain(int n) {
+    const char *names[] = {"<a>", "<b>", "<c>", "<%a>"};
+    std::string rpq;
+    for (int i = 0; i < n; i++) {
+        if (i) rpq += '/';
+        rpq += std::string("(") + names[i % 4] + (i % 3 ? ")*" : ")");
+    }
+    return rpq;
+}
+
+int count_positions(const std::string &rpq) {
+    int n = 0;
+    for (char c : rpq) n += c == '<';
+    return n;
+}
+
+}  // namespace
+
+int main() {
+    const std::vector<std::string> queries = {
+            "<a>/(<b>)*/<b>",
+            "((<a>|<b>))*/<c>",
+            "((<a>/<b>)|<c>)+/(<a>)?",
+            "<%a>/(<a>|<c>)*/((<b>)?/<a>)+",
+            chain(10),
+            chain(15),
+            chain(20),
+    };
+    std::mt19937_64 rng(42);
+    int failures = 0;
+
+    for (const auto &rpq : queries) {
+        // Upper bound of the number of states (classes like (<a>|<b>) take one position).
+        OptDetWidth = count_positions(rpq) + 1;  // a single slice: the reference
+        RpqAutomata reference(rpq, predicates);
+        uint64_t all = 1;  // initial state plus every state targeted by some predicate
+        for (const auto &b : reference.getB()) all |= b.second;
+        int states = 0;
+        while (states < 64 && (all >> states)) states++;
+
+        for (int width : {3, 5, 8}) {
+            OptDetWidth = width;
+            RpqAutomata sliced(rpq, predicates);
+            for (int k = 0; k < 20000; k++) {
+                const uint64_t current = (k < states) ? (1ULL << k) : (rng() & all);
+                for (const auto &p : predicates) {
+                    for (int type : {FWD, BWD}) {
+                        const uint64_t expected = reference.next(current, p.second, type);
+                        const uint64_t got = sliced.next(current, p.second, type);
+                        if (expected != got && failures++ < 10) {
+                            std::cerr << "FAIL " << rpq << " width=" << width << " current=" << current
+                                      << " pred=" << p.second << (type == FWD ? " FWD" : " BWD")
+                                      << ": expected " << expected << ", got " << got << "\n";
+                        }
+                    }
+                }
+            }
+        }
+    }
+    std::cout << (failures ? "automaton_test: FAILED" : "automaton_test: OK") << std::endl;
+    return failures ? 1 : 0;
+}

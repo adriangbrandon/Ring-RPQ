@@ -57,3 +57,15 @@ ring_rpq_executable(sort-dict src/utilities/sort-pos.cpp)
 ring_rpq_executable(sort-dict-bfs src/utilities/sort-pos-bfs.cpp)
 ring_rpq_executable(queries-prepare src/utilities/queries-prepare.cpp)
 ring_rpq_executable(yago2s-prepare src/utilities/yago2s-prepare.cpp)
+
+# Tests: `ctest --test-dir build` (the regression suite needs Python 3).
+enable_testing()
+add_executable(automaton_test tests/unit/automaton_test.cpp)
+target_link_libraries(automaton_test PRIVATE nfa)
+add_test(NAME automaton COMMAND automaton_test)
+find_package(Python3 COMPONENTS Interpreter)
+if(Python3_FOUND)
+    add_test(NAME regression
+             COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/tests/regression.py
+                     --build-dir ${CMAKE_BINARY_DIR})
+endif()

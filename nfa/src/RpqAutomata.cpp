@@ -40,16 +40,16 @@ uint64_t RpqAutomata::next(uint64_t current, uint64_t predicate, int type)
     if (_nfaData->slices == 1)
         return next_1SliceInT(_nfaData, current, predicate, type, bPos);
 
-    // ELSE handle multiple slices
+    // Table T is split in slices of `width` states: slice i is indexed by
+    // bits [i*width, (i+1)*width) of the set of states (Section 3.5).
+    const int width = _nfaData->width;
+    const uint64_t slice_mask = (1ULL << width) - 1;
+    Mask *const *trans = type == FWD ? _nfaData->fwdTrans : _nfaData->bwdTrans;
+    const uint64_t from = type == FWD ? current : current & *bPos;
     uint64_t next = 0;
-    if (type == FWD)
-        for (auto i = 0; i < _nfaData->slices; i++)
-            next |= fwdTrans(_nfaData->fwdTrans[0], current, bPos);
-    else
-        for (auto i = 0; i < _nfaData->slices; i++)
-            next |= bwdTrans(_nfaData->bwdTrans[0], current, bPos);
-
-    return next;
+    for (auto i = 0; i < _nfaData->slices; i++)
+        next |= *trans[i][(from >> (i * width)) & slice_mask];
+    return type == FWD ? next & *bPos : next;
 }
 
 regularData *buildNFA(const char *pattern, int length)
