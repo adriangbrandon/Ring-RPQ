@@ -29,7 +29,7 @@ Chile. Blanco Encalada 2120, Santiago, Chile. gnavarro@dcc.uchile.cl
 	/* some basic types */
 
 typedef int boolean;
-typedef unsigned char byte;
+typedef unsigned char nfa_byte;  // not "byte": it clashes with std::byte
 
 #define true 1
 #define false 0
