@@ -408,12 +408,20 @@ private:
     //  3. each subject is queued as an object range (4.3).
     // visit(node) is called for every reached node where the automaton accepts;
     // it returns true to stop the traversal.
+    // Buffers of next_step, reused along a traversal.
+    template<class word_t>
+    struct step_buffers {
+        std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>> predicates;
+        std::vector<std::tuple<uint64_t, word_t, std::pair<uint64_t, uint64_t>>> subjects;
+    };
+
     template<class word_t, class Visitor>
     bool next_step(RpqAutomata &A, std::vector<word_t> &B_array,
                    initializable_array<word_t> &D_array,
                    word_t current_D, bwt_interval &I_p,
-                   container_type<word_t> &ist_container, Visitor &visit) {
-        std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>> pred_vec;
+                   container_type<word_t> &ist_container, step_buffers<word_t> &buffers, Visitor &visit) {
+        auto &pred_vec = buffers.predicates;
+        pred_vec.clear();
         L_P.active_predicates<word_t>(I_p.left(), I_p.right(), B_array, current_D, pred_vec);
 
         for (uint64_t i = 0; i < pred_vec.size(); i++) {
@@ -421,7 +429,8 @@ private:
                                                    pred_vec[i].second.first,
                                                    pred_vec[i].second.second);
             uint64_t c = L_S.get_C(pred_vec[i].first);
-            std::vector<std::tuple<uint64_t, word_t, std::pair<uint64_t, uint64_t>>> subj_vec;
+            auto &subj_vec = buffers.subjects;
+            subj_vec.clear();
             L_S.active_subjects<word_t>(c + interval.first, c + interval.second,
                                                           D_array,
                                                           (word_t) A.next(current_D, pred_vec[i].first, BWD),
@@ -442,11 +451,12 @@ private:
     traversal_end traverse(RpqAutomata &A, std::vector<word_t> &B_array,
                            initializable_array<word_t> &D_array,
                            container_type<word_t> &ist_container, const deadline &limit, Visitor visit) {
+        step_buffers<word_t> buffers;
         while (!ist_container.empty()) {
             auto ist_top = first_element(ist_container);
             ist_container.pop();
             bool stop = next_step(A, B_array, D_array, ist_top.current_D, ist_top.interval,
-                                  ist_container, visit);
+                                  ist_container, buffers, visit);
             if (limit.expired()) return traversal_end::timed_out;
             if (stop) return traversal_end::stopped;
         }
