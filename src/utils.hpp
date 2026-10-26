@@ -1,7 +1,6 @@
 #ifndef UTILS_RING
 #define UTILS_RING
 
-
 // A hashing function on pairs of uint64_t
 
 namespace std {

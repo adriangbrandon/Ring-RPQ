@@ -26,7 +26,6 @@ OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 **/
 
-
 //
 // Created by Adrián on 17/5/22.
 //
@@ -93,7 +92,6 @@ namespace sdsl {
         return res;
     }
 
-
     /***
         * Next value of an intersection between WTs on the same alphabet greater than
         * a given value c.
@@ -119,7 +117,6 @@ namespace sdsl {
         }
         word_t tmp = D_wt.atPos(pos);
         D = D & ~tmp;
-        //std::cout << "D_wt[pos-1]" << D_wt[pos-1] << std::endl;
         D_wt[pos] = tmp | D;
         while (pos != 1){
             tmp = (pos & 0x1) ? (D_wt.atPos(pos) & D_wt.atPos(pos-1)) : D_wt.atPos(pos) & D_wt.atPos(pos+1);

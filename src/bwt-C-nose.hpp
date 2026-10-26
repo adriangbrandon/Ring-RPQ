@@ -17,7 +17,6 @@
  * with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-
 #ifndef BWT_NOSE_T
 #define BWT_NOSE_T
 
@@ -25,7 +24,6 @@
 #include "wt_helper.hpp"
 
 using namespace std;
-
 
 class bwt_nose
  {
@@ -39,94 +37,47 @@ class bwt_nose
 
     public:
 
-        //std::vector<uint64_t> C;
-		
         bwt_nose() {;}
 
 	bwt_nose(int_vector<> & _L, vector<uint64_t> & _C)  
         {
             construct_im(L, _L);
-            //C_a = _C;
-            //bit_vector C_aux = bit_vector(_C[_C.size()-1]+1+_C.size(), 0);
 
             for (uint64_t i=0; i < _C.size(); i++)
                 C_a.push_back(_C[i]);
-         
 
-            //C_bv = new C_type(C_aux);
-            //util::init_support(C_rank,C_bv);
-            //util::init_support(C_select,C_bv);
-            //util::init_support(C_select0,C_bv);
         }
 
         ~bwt_nose() {;}
-
-
 
         uint64_t size()
         {
             return sdsl::size_in_bytes(L) + sizeof(uint64_t)*C_a.size(); //sdsl::size_in_bytes(*C_bv) 
                  //+ sdsl::size_in_bytes(C_rank) + sdsl::size_in_bytes(C_select)
-                 //+ sdsl::size_in_bytes(C_select0);
         }
 
 	void save(string filename)
         {
             sdsl::store_to_file(L, filename+".L");
 
-            //sdsl::store_to_file(*C_bv, filename+".C");
             std::ofstream fp_C(filename+".Ca");
             for (uint64_t i = 0; i < C_a.size(); i++) {
                 fp_C << C_a[i] << endl;
             }
-            
+
         }
 
         void load(string filename)
         {
-//            cout << "OK, llego al load" << endl; fflush(stdout);
             sdsl::load_from_file(L, filename+".L");
 
-//            cout << "OK, ya cargo el L_P" << endl; fflush(stdout);
             std::ifstream fp_C(filename+".Ca");
-/*            C_bv = new C_type; //bit_vector;
-            sdsl::load_from_file(*C_bv, filename+".C");
-            util::init_support(C_rank,C_bv);
-            util::init_support(C_select,C_bv);
-            util::init_support(C_select0,C_bv);
-*/
-/*            cout << "Ahora calcula el rank" << endl; fflush(stdout);
-            uint64_t r = C_rank(C_bv->size()-1), t;
 
-            cout << r << " ones in C_bv" << endl; fflush(stdout);
-
-            for (uint64_t i = 0; i < C_bv->size(); i++ ) {
-                //cout << i << endl; fflush(stdout);
-                if ((*C_bv)[i]) {*/
-//                   C_a.push_back(i/*C_select(i)*/);
-//                   cout << C_a.size() << endl;
-//                }
-//            }
-              
-/*
-            for (uint64_t i = 0; i < C_a.size(); i++) {
-                cout << i << " " << C_a[i] << endl; fflush(stdout);
-                fp_C << C_a[i] << endl;
-            }
-            exit(1);*/
             uint64_t t, i=0;
 
             while (fp_C >> t) {
                 C_a.push_back(t);
             }
-
-            /*for (i = 0; i < C_a.size()-1; i++) {
-	        get_C(i);
-                //cin >> t;
-	    }*/
-            //exit(1);
-
-
 
         }
 
@@ -149,16 +100,8 @@ class bwt_nose
             return pair<uint64_t, uint64_t>(s, e-1);
         }
 
-        /*inline uint64_t bsearch_C(uint64_t value)
-        {
-            uint64_t r = C_rank(C_select0(value+1));
-            return r;  
-        }*/
-
         inline uint64_t get_C(uint64_t v) const
         {   
-            //if (C_select(v+1)-v != C_a[v])
-            //    cout << "Deberia ser = " << C_select(v+1)-v << "  pero es = " << C_a[v] << endl;
             return C_a[v]; // OJO aqui, posible punto de error
         }
         std::vector<uint64_t>
@@ -167,12 +110,11 @@ class bwt_nose
             return L.all_values_in_range(lb, rb);
         }
 
-
         template<typename word_t>
         void mark(uint64_t c, std::vector<word_t>& B_wt, word_t B_c) const
         {
 	    L.mark<word_t>(c, B_wt, B_c);
-	
+
 	} 
 
         template<typename word_t>
@@ -204,7 +146,6 @@ class bwt_nose
             /*return*/ L.all_active_s_values_in_range_test(lb, rb, D_wt, D, res_vec);
         }
 
-        
 	std::vector<std::pair<uint64_t,uint64_t>>
 	intersect(const std::vector<std::array<uint64_t, 2ul>>& ranges)
 	{

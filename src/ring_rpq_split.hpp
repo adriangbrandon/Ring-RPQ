@@ -70,271 +70,9 @@ class ring_rpq_split {
 
 public:
 
-
     ring_rpq_split() { ; }
 
     // Assumes the triples have been stored in a vector<spo_triple>
-   /* ring_rpq_split(vector<spo_triple>& D, bool verbose = true)
-    {
-        uint64_t i, pos_c;
-        vector<spo_triple>::iterator it, triple_begin, triple_end;
-        uint64_t n;
-
-        // for every triple, adds its reverse (using a predicate
-        // shifted by max_P, so 1 becomes max_P+1 in the reverse,
-        // and so on)
-
-        uint64_t d = D.size();
-        spo_triple triple_aux;
-
-        max_S = get<0>(D[0]);
-        max_P = get<1>(D[0]);
-        max_O = get<2>(D[0]);
-
-        for (i = 1; i < D.size(); i++) {
-            if (max_S < get<0>(D[i])) max_S = get<0>(D[i]);
-            if (max_P < get<1>(D[i])) max_P = get<1>(D[i]);
-            if (max_O < get<2>(D[i])) max_O = get<2>(D[i]);
-        }
-
-        real_max_P = max_P;
-
-        if (verbose) cout << "  > Adding inverted edges";
-        for (uint64_t i = 0; i < d; i++) {
-            triple_aux = D[i];
-            D.push_back(spo_triple(get<2>(D[i]), get<1>(D[i]), get<0>(D[i])));
-            get<0>(D[i]) = get<0>(triple_aux);
-            get<1>(D[i]) = get<1>(D[i]) + real_max_P;
-            get<2>(D[i]) = get<2>(triple_aux);
-        }
-        D.shrink_to_fit();
-
-        if (verbose) cout << "... [done]" << endl;
-        max_S = get<0>(D[0]);
-        max_P = get<1>(D[0]);
-        max_O = get<2>(D[0]);
-
-        for (i = 1; i < D.size(); i++) {
-            if (max_S < get<0>(D[i])) max_S = get<0>(D[i]);
-            if (max_P < get<1>(D[i])) max_P = get<1>(D[i]);
-            if (max_O < get<2>(D[i])) max_O = get<2>(D[i]);
-        }
-
-        {
-            bit_vector bv_s(max_S + 1, 0);
-            for (i = 0; i < D.size(); i++) {
-                bv_s[get<0>(D[i])] = 1;
-            }
-
-            bit_vector bv_o(max_O + 1, 0);
-            for (i = 0; i < D.size(); i++) {
-                bv_o[get<2>(D[i])] = 1;
-            }
-
-            uint64_t _c = 0;
-            for (i = 1; i < max_S + 1; i++) {
-                if (!bv_s[i]) {
-                    D.push_back(spo_triple(i, max_P + 1, max_O + 1));
-                    _c++;
-                }
-            }
-            //cout << _c << " nodes are no subjects" << endl;
-
-            _c = 0;
-            for (i = 1; i < max_O + 1; i++) {
-                if (!bv_o[i]) {
-                    D.push_back(spo_triple(max_O + 1, max_P + 1, i));
-                    _c++;
-                }
-            }
-
-            //cout << _c << " nodes are no objects" << endl;
-        }
-
-        max_S++;
-        max_O++;
-        max_P++;
-
-        triple_begin = D.begin();
-        triple_end = D.end();
-
-        if (verbose) cout << "  > Triples set = " << D.size() * sizeof(spo_triple) << " bytes" << endl;
-        fflush(stdout);
-
-
-        n = nTriples = triple_end - triple_begin;
-
-        if (verbose) cout << "  > Determining number of elements per symbol";
-        fflush(stdout);
-        uint64_t alphabet_SO = (max_S < max_O) ? max_O : max_S;
-
-        std::vector<uint32_t> M_O(alphabet_SO + 1), M_P(max_P + 1);
-
-        for (i = 0; i <= alphabet_SO; i++) M_O[i] = 0;
-
-        for (i = 0; i <= max_P; i++) M_P[i] = 0;
-
-        for (i = 0; i < D.size(); i++) {
-            M_O[std::get<2>(D[i])]++;
-            M_P[std::get<1>(D[i])]++;
-        }
-
-        M_O.shrink_to_fit();
-        M_P.shrink_to_fit();
-
-        if (verbose) cout << "... [done]\n  > Sorting out triples";
-        // Sorts the triples lexycographically
-        sort(triple_begin, triple_end);
-        if (verbose) cout << "... [done]" << endl;
-
-        dat = new uint32_t[3 * n + 2];
-        uint32_t *t = dat;
-
-        if (verbose) cout << "  > Generating int vector of the triples";
-        fflush(stdout);
-        for (i = 0, it = triple_begin; it != triple_end; it++, i++) {
-            t[3 * i] = std::get<0>(*it);
-            t[3 * i + 1] = std::get<1>(*it) + n;
-            t[3 * i + 2] = std::get<2>(*it) + 2 * n;
-        }
-        t[3 * n] = 3 * n;
-        t[3 * n + 1] = 0;
-        D.clear();
-        D.shrink_to_fit();
-        if (verbose) cout << "... [done]" << endl;
-        if (verbose) cout << "  > Building the suffix array";
-        uint64_t *sa = new uint64_t[3 * n + 1];
-
-        for (i = 0; i < n; i++) sa[i] = 3 * i;
-        for (i = n; i < 2 * n; i++) sa[i] = 3 * (i - n) + 1;
-        for (i = 2 * n; i < 3 * n; i++) sa[i] = 3 * (i - 2 * n) + 2;
-        sa[3 * n] = 3 * n;
-        qsort(sa + n, n, sizeof(uint64_t), compare);
-        qsort(sa + 2 * n, n, sizeof(uint64_t), compare);
-
-        if (verbose) cout << "... [done]" << endl;
-        if (verbose) cout << "  > Building bwts";
-        std::fstream fp;
-        fp.open("bwt_s.tmp", ios::out | ios::binary);
-        uint64_t tmp;
-
-        uint64_t j;
-        for (j = 1, i = n; i < 2 * n; i++) {
-            if (sa[i] >= 3 * n) continue;
-            if (sa[i] == 0) {
-                tmp = t[3 * n - 1];
-            } else
-                tmp = t[sa[i] - 1];
-            fp.write((char *) &tmp, sizeof(uint64_t));
-            j++;
-        }
-
-        // L_p
-        fp.close();
-        fp.open("bwt_p.tmp", ios::out | ios::binary);
-        for (j = 1, i = 2 * n; i < 3 * n; i++) {
-            if (sa[i] >= 3 * n) continue;
-            if (sa[i] == 0) {
-                tmp = t[3 * n - 1] - n;
-            } else
-                tmp = t[sa[i] - 1] - n;
-            fp.write((char *) &tmp, sizeof(uint64_t));
-            j++;
-        }
-        fp.close();
-        delete[] sa;
-        delete[] t;
-        cout << "...done" << endl;
-
-        {
-            std::unordered_map<uint64_t, uint64_t> hash_table;
-            int_vector<> bwt_s(n + 1);
-            int_vector<> pred_s(n + 1);
-            bwt_s[0] = 0;
-            pred_s[0] = 0;
-            fp.open("bwt_s.tmp", ios::in | ios::binary);
-            for (j = 1; j <= n; j++) {
-                fp.read((char *) &tmp, sizeof(uint64_t));
-                bwt_s[j] = tmp;
-                auto ht_it = hash_table.find(tmp);
-                if(ht_it == hash_table.end()){
-                    pred_s[j] = 0;
-                    hash_table.insert({tmp, j});
-                }else{
-                    pred_s[j] = ht_it->second;
-                    ht_it->second = j;
-                }
-            }
-            fp.close();
-            util::bit_compress(bwt_s);
-            std::remove("bwt_s.tmp");
-
-            // Then S
-            uint64_t c;
-            if (verbose) cout << "  > Building C_S";
-            vector < uint64_t > C_S;
-            uint64_t cur_pos = 1;
-            C_S.push_back(0);  // Dummy value
-            C_S.push_back(cur_pos);
-            for (c = 2; c <= max_P; c++) {
-                cur_pos += M_P[c - 1];
-                C_S.push_back(cur_pos);
-            }
-            C_S.push_back(n + 1);
-            C_S.shrink_to_fit();
-            if (verbose) cout << "... [done]" << endl;
-            M_P.clear();
-            M_P.shrink_to_fit();
-            if (verbose) {
-                cout << "  > Building the wavelet tree for bwt_s";
-                fflush(stdout);
-            }
-            L_S = bwt_nose(bwt_s, C_S);
-            construct_im(wt_pred_s, pred_s);
-            if (verbose) cout << "... [done]" << endl;
-            C_S.clear();
-            C_S.shrink_to_fit();
-        }
-
-        // Then P
-        {
-            int_vector<> bwt_p(n + 1);
-            bwt_p[0] = 0;
-            fp.open("bwt_p.tmp", ios::in | ios::binary);
-            for (j = 1; j <= n; j++) {
-                fp.read((char *) &tmp, sizeof(uint64_t));
-                bwt_p[j] = tmp;
-            }
-            fp.close();
-            util::bit_compress(bwt_p);
-            std::remove("bwt_p.tmp");
-
-            if (verbose) cout << "  > Building C_P";
-            vector < uint64_t > C_P;
-            uint64_t cur_pos = 1;
-            C_P.push_back(0);  // Dummy value
-            C_P.push_back(cur_pos);
-            uint64_t c;
-            for (c = 2; c <= alphabet_SO; c++) {
-                cur_pos += M_O[c - 1];
-                C_P.push_back(cur_pos);
-            }
-            C_P.push_back(n + 1);
-            C_P.shrink_to_fit();
-            if (verbose) cout << "... [done]" << endl;
-            M_O.clear();
-            M_O.shrink_to_fit();
-            if (verbose) {
-                cout << "  > Building the wavelet tree for bwt_p";
-                fflush(stdout);
-            }
-            L_P = bwt(bwt_p, C_P);
-            if (verbose) cout << "... [done]" << endl;
-            C_P.clear();
-            C_P.shrink_to_fit();
-        }
-        if (verbose) cout << "-- Index constructed successfully" << endl;
-    };*/
 
    ring_rpq_split(vector<spo_triple>& D, bool verbose = true)
     {
@@ -400,7 +138,6 @@ public:
                     _c++;
                 }
             }
-            //cout << _c << " nodes are no subjects" << endl;
 
             _c = 0;
             for (i = 1; i < max_O + 1; i++) {
@@ -410,7 +147,6 @@ public:
                 }
             }
 
-            //cout << _c << " nodes are no objects" << endl;
         }
 
         max_S++;
@@ -422,7 +158,6 @@ public:
 
         if (verbose) cout << "  > Triples set = " << D.size() * sizeof(spo_triple) << " bytes" << endl;
         fflush(stdout);
-
 
         n = nTriples = triple_end - triple_begin;
 
@@ -518,19 +253,12 @@ public:
             if (verbose) cout << "... [done]" << endl;
         }
 
-
         if (verbose) cout << "-- Index constructed successfully" << endl;
     };
 
     // Size of the index in bytes
     uint64_t size() {
-        //cout << "L_O: " << (float)L_O.size()*8/nTriples << endl;
-        //cout << "L_S: " << (float)L_S.size()/nTriples << " bytes per Triple" << endl;
-        //cout << "L_P: " << (float)L_P.size()/nTriples << " bytes per triple" << endl;
 
-        //cout << "L_S.size() = " << L_S.size() << " bytes" << endl;
-        //cout << "L_P.size() = " << L_P.size() << " bytes" << endl;
-        //cout << "nTriples = " << nTriples << endl;
         return L_S.size() + L_P.size() + sdsl::size_in_bytes(wt_pred_s);
     }
 
@@ -556,12 +284,9 @@ public:
     };
 
     void load(string filename) {
-        //cout << "Loading L_S" << endl; fflush(stdout);
         L_S.load(filename + ".bwts");
-        //cout << "Loading L_P" << endl; fflush(stdout);
         L_P.load(filename + ".bwtp");
         sdsl::load_from_file(wt_pred_s, filename+".wt_pred_s");
-        //cout << "Loading done" << endl; fflush(stdout);
         std::ifstream ifs(filename + ".nTriples");
         ifs >> nTriples;
         ifs >> real_max_P;
@@ -578,18 +303,15 @@ public:
         return (pred_id > real_max_P) ? pred_id - real_max_P : pred_id + real_max_P;
     }
 
-
 private:
 
     inline interval_state_type& last_element(std::stack<interval_state_type> &stack){
         return stack.top();
     }
 
-
     inline interval_state_type first_element(std::stack<interval_state_type> &stack){
         return stack.top();
     }
-
 
     inline interval_state_type& last_element(std::queue<interval_state_type> &queue){
         return queue.back();
@@ -598,7 +320,6 @@ private:
     inline interval_state_type first_element(std::queue<interval_state_type> &queue){
         return queue.front();
     }
-
 
     void next_step_objects(RpqAutomata &A, std::vector<word_t> &B_array,
                            initializable_array<word_t> &D_array,
@@ -646,16 +367,11 @@ private:
 
         //PART1: Finding predicates from the object whose range in L_p is I_p
         std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>> pred_vec;
-        //auto t0 = std::chrono::high_resolution_clock::now();
         L_P.all_active_p_values_in_range_test<word_t>(I_p.left(), I_p.right(), B_array, current_D, pred_vec);
-        //auto t1 = std::chrono::high_resolution_clock::now();
-        //auto part1 = std::chrono::duration_cast<std::chrono::nanoseconds>(t1-t0).count();
-        //std::cout << "1;" << part1 <<";" << pred_vec.size() << std::endl;
         std::pair<uint64_t, uint64_t> interval;
         uint64_t c;
         //PART2: For each predicate, the values in L_S are obtained by using a backward step
         for (uint64_t i = 0; i < pred_vec.size(); i++) {
-            //auto t2 = std::chrono::high_resolution_clock::now();
             interval = L_P.backward_step_test(I_p.left(), I_p.right(), pred_vec[i].first,
                                               pred_vec[i].second.first,
                                               pred_vec[i].second.second);
@@ -664,12 +380,7 @@ private:
             L_S.all_active_s_values_in_range_test<word_t>(c + interval.first, c + interval.second,
                                                           D_array, (word_t) A.next(current_D, pred_vec[i].first, BWD)
                     ,subj_vec);
-            //auto t3 = std::chrono::high_resolution_clock::now();
-            //auto part2 = std::chrono::duration_cast<std::chrono::nanoseconds>(t3-t2).count();
-            //std::cout << "2;" << part2 <<";" << i << ";" << interval.first << ";"
-            //<< interval.second << ";" << subj_vec.size() << std::endl;
             //PART3: Map the range of each subject to the range of objects
-            //t2 = std::chrono::high_resolution_clock::now();
             paths += subj_vec.size();
             for (uint64_t j = 0; j < subj_vec.size(); j++) {
                 push_merge_interval(ist_container, subj_vec[j]);
@@ -681,13 +392,9 @@ private:
                     }
                 }
             }
-            //t3 = std::chrono::high_resolution_clock::now();
-            //auto part3 = std::chrono::duration_cast<std::chrono::nanoseconds>(t3-t2).count();
-            //std::cout << "3;" << part3 << std::endl;
         }
 
     }
-
 
     bool next_step_const_to_const(RpqAutomata &A, std::vector<word_t> &B_array,
                              initializable_array<word_t> &D_array,
@@ -695,7 +402,6 @@ private:
                              uint64_t const_1, //start with it
                              uint64_t const_2,
                              Container &ist_container){
-
 
         //PART1: Finding predicates from the object whose range in L_p is I_p
         std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>> pred_vec;
@@ -752,8 +458,6 @@ private:
         }
     }
 
-
-
     inline void get_elements_intersection(const uint64_t pred_1, const uint64_t pred_2,
                                     std::vector<uint64_t> &elements){
 
@@ -768,8 +472,6 @@ private:
         elements = L_S.all_values_in_range(L_S.get_C(pred_1), L_S.get_C(pred_1+1)-1);
     }
 
-
-
     std::pair<std::string, std::string> split_rpq(RpqTree &rpqTree,
                                                   MandatoryData &pos_pred_vec,
                                                   bool &first_left,
@@ -777,7 +479,6 @@ private:
                                                   uint64_t n_predicates,
                                                   selectivity::query_type q_type = selectivity::var_var){
 
-        //selectivity::info sel_min{std::numeric_limits<double>::max(), selectivity::source, true};
         uint64_t i_split = 0;
         uint64_t sigma = (max_O > max_S) ? max_O : max_S;
         selectivity::h_sum_path_intersection h(pos_pred_vec, L_S, wt_pred_s, real_max_P,
@@ -796,21 +497,6 @@ private:
                 sel_min = sel_info;
                 i_split = i;
             }
-            /*
-            sel_info = h.simple(i);
-            if(sel_info.weight < sel_min.weight){
-                sel_min = sel_info;
-                i_split = i;
-            }
-
-            if(i+1 < pos_pred_vec.size()
-               && pos_pred_vec[i].pos == pos_pred_vec[i+1].pos-1) {
-                sel_info = h.intersection(i);
-                if(sel_info.weight <= sel_min.weight){
-                    sel_min = sel_info;
-                    i_split = i;
-                }
-            }*/
 
         }
 
@@ -820,9 +506,6 @@ private:
         first_left = sel_min.first_left;
         if(sel_min.split == selectivity::intersect){
             //Target of i_split is the splitting node
-            //auto pred_rev = pred_reverse(pos_pred_vec[i_split+1].id_pred);
-            //auto pred = pos_pred_vec[i_split].id_pred;
-            //get_elements_intersection(pred_rev, pred, elements);
             elements = h.get_elements_intersection(i_split);
             return rpqTree.splitRpq(pos_pred_vec[i_split].pos_e);
         }else if (sel_min.split == selectivity::source){
@@ -839,15 +522,11 @@ private:
         }
     }
 
-
-
     std::pair<uint64_t, selectivity::info> pos_split_rpq(const MandatoryData &pos_pred_vec,
                                                      unordered_map<std::string, uint64_t> &predicates_map,
                                                      uint64_t n_predicates,
                                                      selectivity::query_type q_type = selectivity::var_var){
 
-
-        //selectivity::info sel_min{std::numeric_limits<double>::max(), selectivity::source, true};
         uint64_t i_split = 0;
         uint64_t sigma = (max_O > max_S) ? max_O : max_S;
         selectivity::h_sum_path_intersection h(pos_pred_vec, L_S, wt_pred_s, real_max_P,
@@ -878,8 +557,6 @@ private:
         }
         return {i_split, sel_min};
     }
-
-
 
     bool rpq_var_to_var_obtain_o(RpqAutomata &A,
                                  std::vector<uint64_t> &object_vector,
@@ -913,7 +590,6 @@ private:
         return false;
     };
 
-
     bool _rpq_const_s_to_var_o(RpqAutomata &A,
                                std::unordered_map<std::string, uint64_t> &predicates_map,
                                std::vector<word_t> &B_array,
@@ -944,13 +620,10 @@ private:
             next_step_const_to_var(A, B_array, D_array, ist_top.current_D, ist_top.interval,
                                 initial_object, ist_container, solutions, const_to_var);
 
-            /*next_step_const_to_var(A, B_array, D_array, ist_top.current_D, ist_top.interval,
-                                           initial_object, ist_container, solutions, const_to_var);*/
             stop = high_resolution_clock::now();
             time_span = duration_cast<microseconds>(stop - start);
             total_time = time_span.count();
             if (total_time > TIME_OUT) {
-                //std::cout << "Time: " << total_time << std::endl;
                 return true;
             }
         }
@@ -992,7 +665,6 @@ private:
             time_span = duration_cast<microseconds>(stop - start);
             total_time = time_span.count();
             if (total_time > TIME_OUT) {
-                //std::cout << "Time: " << total_time << std::endl;
                 return true;
             }
             if(found){
@@ -1039,7 +711,6 @@ public:
             ));
             i1 += 2;
         }
-
 
         auto stop = high_resolution_clock::now();
         auto total_time = duration_cast<seconds>(stop - start_time).count();
@@ -1093,8 +764,6 @@ public:
 
         }
     };
-
-
 
     // Solves single-predicate queries (with no operator, except ^)
     void single_predicate_query(uint64_t predicate, uint64_t object, uint64_t query_type,
@@ -1194,7 +863,6 @@ public:
 
              if(query_type == VAR_TO_CONST) std::swap(pred_fixed, pred_open);
 
-
             std::pair<uint64_t, uint64_t>
                     Is_p1 = std::pair<uint64_t, uint64_t>(L_S.get_C(pred_open),
                                                           L_S.get_C(pred_open + 1) - 1);
@@ -1206,7 +874,6 @@ public:
             uint64_t c = L_S.get_C(pred_fixed);
             Is_p2.first += c;
             Is_p2.second += c;
-
 
             std::vector<std::pair<uint64_t, uint64_t>> z_values;
             std::vector<std::array<uint64_t, 2ul>> ranges;
@@ -1262,7 +929,6 @@ public:
                 // first, negates pred_1
                 if (negated_p1) {
                     pred_1 = real_max_P + predicates_map.at("<" + rpq.substr(2, i - 1));
-                    //cout << "<"+ rpq.substr(2, i-1) << endl;
                 } else
                     pred_1 = predicates_map.at(rpq.substr(0, i + 1));
                 // then, negates pred_2
@@ -1325,8 +991,6 @@ public:
         }
     };
 
-
-
     void rpq_const_s_to_var_o(const std::string &rpq,
                               unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
                               std::vector<word_t> &B_array,
@@ -1335,7 +999,6 @@ public:
                               uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
 
         std::string query, str_aux;
-
 
         if (n_predicates == 1 and n_operators == 0) {
             uint64_t predicate;
@@ -1378,7 +1041,6 @@ public:
             L_P.unmark<word_t>(it->first, B_array);
         }
     };
-
 
     // Solves an RPQ whose subject and object are both constants: reports
     // (subject, object) if some path from subject to object matches the RPQ.
@@ -1432,7 +1094,6 @@ public:
             }
         }
 
-
         int64_t iii = 0;
         query = parse(rpq, iii, predicates_map, real_max_P);
 
@@ -1457,10 +1118,6 @@ public:
             L_P.unmark<word_t>(it->first, B_array);
         }
     };
-
-
-
-
 
     void rpq_var_to_var_os(const std::string &rpq,
                            unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
@@ -1512,7 +1169,6 @@ public:
         for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++)
             L_P.unmark<word_t>(it->first, B_array);
 
-
         str_aux.clear();
 
         // then s -> o
@@ -1541,7 +1197,6 @@ public:
         for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++)
             L_P.unmark<word_t>(it->first, B_array);
     };
-
 
     void rpq_var_to_var_so(const std::string &rpq,
                            unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
@@ -1624,7 +1279,6 @@ public:
 
     };
 
-
     void _rpq_var_to_var_splits_done(const std::string &rpq_l,const std::string &rpq_r,
                                      const std::vector<uint64_t> &elements,
                                      unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
@@ -1633,8 +1287,6 @@ public:
                                      uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators,
                                      bool is_a_path, high_resolution_clock::time_point start ){
 
-        // std::cout << "rpq_l: " << rpq_l << std::endl;
-        // std::cout << "rpq_r: " << rpq_r << std::endl;
         if (!rpq_l.empty() && !rpq_r.empty()) {
 
             //3.Solve RPQ1 and RPQ2 by using the selected ranges of objects (RPQ1 and RPQ2 exist)
@@ -1656,11 +1308,8 @@ public:
                 for (auto it = m.begin(); it != m.end(); it++) {
                     L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
                 }
-                //std::cout << "Elements: " << elements.size() << std::endl;
-                //uint64_t cnt = 0;
                 bool time_out = false;
                 for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
-                    //std::cout << "E: " << ++cnt << std::endl;
                     time_out = _rpq_const_s_to_var_o(A_1, predicates_map, B_array, elements[i], output_1,
                                                      const_to_var1, start);
                     if (output_1.empty()) continue; //There is no solution
@@ -1672,7 +1321,6 @@ public:
                     L_P.unmark<word_t>(it->first, B_array);
                 }
 
-                //std::cout << "RPQ_r: " << rpq_r << std::endl;
                 //RPQ2: const_s_to_var_o
                 //RPQ2: Mark the NFA states that are reachable
                 m = A_2.getB();
@@ -1681,10 +1329,7 @@ public:
                 }
                 //Check the solutions from RPQ1
                 std::unordered_set<std::pair<uint64_t, uint64_t>> sol_set;
-                //std::cout << "Solutions_l: " << solutions_l.size() << std::endl;
-                //cnt = 0;
                 for (uint64_t i = 0; !time_out && i < partial_solutions.size(); ++i) {
-                    //std::cout << "S: " << ++cnt << std::endl;
                     time_out = _rpq_const_s_to_var_o(A_2, predicates_map, B_array,
                                                      partial_solutions[i].element,
                                                      output_2, const_to_var2, start);
@@ -1717,11 +1362,8 @@ public:
                 for (auto it = m.begin(); it != m.end(); it++) {
                     L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
                 }
-                //std::cout << "Elements: " << elements.size() << std::endl;
-                //uint64_t cnt = 0;
                 bool time_out = false;
                 for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
-                    //std::cout << "E: " << ++cnt << std::endl;
                     time_out = _rpq_const_s_to_var_o(A_1, predicates_map, B_array, elements[i], output_1,
                                                      const_to_var1, start);
                     if (output_1.empty()) continue; //There is no solution
@@ -1733,7 +1375,6 @@ public:
                     L_P.unmark<word_t>(it->first, B_array);
                 }
 
-                //std::cout << "RPQ_r: " << rpq_r << std::endl;
                 //RPQ2: const_s_to_var_o
                 //RPQ2: Mark the NFA states that are reachable
                 m = A_2.getB();
@@ -1742,10 +1383,7 @@ public:
                 }
                 //Check the solutions from RPQ1
                 std::unordered_set<std::pair<uint64_t, uint64_t>> sol_set;
-                //std::cout << "Solutions_l: " << solutions_l.size() << std::endl;
-                //cnt = 0;
                 for (uint64_t i = 0; !time_out && i < partial_solutions.size(); ++i) {
-                    //std::cout << "S: " << ++cnt << std::endl;
                     time_out = _rpq_const_s_to_var_o(A_2, predicates_map, B_array,
                                                      partial_solutions[i].element, output_2,
                                                      const_to_var2, start);
@@ -1767,18 +1405,6 @@ public:
                     L_P.unmark<word_t>(it->first, B_array);
                 }
             }
-
-            /*high_resolution_clock::time_point start, stop;
-            double total_time = 0.0;
-            duration<double> time_span;
-            start = high_resolution_clock::now();*/
-
-            //std::vector<std::pair<uint64_t, uint64_t>> output_l, output_r;
-
-
-            //std::cout << "RPQ_l: " << rpq_l << std::endl;
-
-
 
         } else if (rpq_l.empty()) {
             int64_t p = rpq_r.size() - 1;
@@ -1837,8 +1463,6 @@ public:
                                      uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators,
                                      bool is_a_path, high_resolution_clock::time_point start ){
 
-        // std::cout << "rpq_l: " << rpq_l << std::endl;
-         //std::cout << "rpq_r: " << rpq_r << std::endl;
         if (!rpq_l.empty() && !rpq_r.empty()) {
 
             //3.Solve RPQ1 and RPQ2 by using the selected ranges of objects (RPQ1 and RPQ2 exist)
@@ -1920,7 +1544,6 @@ public:
                 }
             }
 
-
             //RPQ2: Unmark the NFA states
             for (auto it = m_l.begin(); it != m_l.end(); it++) {
                 L_P.unmark<word_t>(it->first, B_array_l);
@@ -1982,14 +1605,8 @@ public:
                               std::vector<std::pair<uint64_t, uint64_t>> &solution,
                               uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path){
 
-
-
-        //auto t0 = high_resolution_clock::now();
         RpqTree rpqTree(rpq, predicates_map, real_max_P);
         auto mand_data = rpqTree.getMandatoryData();
-        //auto t1 = high_resolution_clock::now();
-        //auto time_mand = std::chrono::duration_cast<nanoseconds>(t1-t0).count();
-        //std::cout << "Time Mandatory: " << time_mand << std::endl;
         if(mand_data.empty()){
             rpq_var_to_var_so(rpq, predicates_map, B_array, solution,
                               n_predicates, is_negated_pred, n_operators, is_a_path);
@@ -2010,7 +1627,6 @@ public:
 
     }
 
-
     void rpq_var_to_var_split(const std::string &rpq,
                               const std::string &query_type,
                               const uint64_t first_pred,
@@ -2021,14 +1637,9 @@ public:
                               std::vector<std::pair<uint64_t, uint64_t>> &solution,
                               uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path){
 
-
-        //auto t0 = high_resolution_clock::now();
         paths = 0;
         RpqTree rpqTree(rpq, predicates_map, real_max_P);
         auto mand_data = rpqTree.getMandatoryData();
-        //auto t1 = high_resolution_clock::now();
-        //auto time_mand = std::chrono::duration_cast<nanoseconds>(t1-t0).count();
-        //std::cout << "Time Mandatory: " << time_mand << std::endl;
         if(mand_data.empty()){
             if (query_type[query_type.size() - 1] == '*' and query_type[0] != '*')
                 rpq_var_to_var_so(rpq, predicates_map, B_array_l, solution, n_predicates, is_negated_pred,
@@ -2059,10 +1670,6 @@ public:
         }
     }
 
-
-
-
-
     void rpq_var_to_var_split_all(const std::string &rpq,
                               unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
                               std::vector<word_t> &B_array1,
@@ -2073,7 +1680,6 @@ public:
         auto pos_pred_vec = rpqTree.getMandatoryData();
 
         auto a = pos_split_rpq(pos_pred_vec, predicates_map, n_predicates);
-
 
         if(a.second.split == selectivity::none){
             std::cout << "Selectivity: solving query starting to " << (a.second.first_left ? "left" : "right") << std::endl;
@@ -2094,7 +1700,6 @@ public:
         std::cout << "Source" << std::endl;
         for(uint64_t i = 0; i < pos_pred_vec.size(); ++i) {
             std::vector<std::pair<uint64_t, uint64_t>> solution;
-            //std::cout << "Splitting " << i << "-th mandatory pred by source" << std::endl;
 
             high_resolution_clock::time_point start, stop;
             double total_time = 0.0;
@@ -2112,8 +1717,6 @@ public:
             total_time = time_span.count();
             //Format: split; n_solutions; n_elements; time (ns)
             cout << i << ";" << solution.size() << ";" << elements.size() << ";left;" << (uint64_t) (total_time * 1000000000ULL) << endl;
-            //std::cout << "Elements: " << elements.size() << std::endl;
-            //std::cout << "Solutions: " << solution.size() << std::endl;
             if(!rpq_l.empty() && !rpq_r.empty()) {
                 solution.clear();
                 start = high_resolution_clock::now();
@@ -2121,7 +1724,6 @@ public:
                 pred_rev = pred_reverse(pred);
                 get_elements(pred_rev, elements);
                 std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_b - 1);
-
 
                 _rpq_var_to_var_splits_done(rpq_l, rpq_r, elements, predicates_map,
                                             B_array1, B_array2, false, solution, n_predicates,
@@ -2183,17 +1785,13 @@ public:
                 duration<double> time_span;
                 start = high_resolution_clock::now();
 
-               // std::cout << "Splitting " << i << "-th mandatory pred by intersecting" << std::endl;
                 auto pred_rev = pred_reverse(pos_pred_vec[i+1].pred_b);
                 auto pred = pos_pred_vec[i].pred_e;
                 get_elements_intersection(pred_rev, pred, elements);
-               // std::cout << "elements: " << elements.size()<< std::endl;
                 std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_e);
                 _rpq_var_to_var_splits_done(rpq_l, rpq_r, elements, predicates_map,
                                             B_array1, B_array2, true, solution, n_predicates,
                                             is_negated_pred, n_operators, is_a_path, start);
-               // std::cout << "Elements: " << elements.size() << std::endl;
-               // std::cout << "Solutions: " << solution.size() << std::endl;
                 stop = high_resolution_clock::now();
                 time_span = duration_cast<microseconds>(stop - start);
                 total_time = time_span.count();
@@ -2202,17 +1800,13 @@ public:
                 if(!rpq_l.empty() && !rpq_r.empty()) {
                     solution.clear();
                     start = high_resolution_clock::now();
-                    // std::cout << "Splitting " << i << "-th mandatory pred by intersecting" << std::endl;
                     pred_rev = pred_reverse(pos_pred_vec[i+1].pred_b);
                     pred = pos_pred_vec[i].pred_e;
                     get_elements_intersection(pred_rev, pred, elements);
-                    // std::cout << "elements: " << elements.size()<< std::endl;
                     std::tie(rpq_l, rpq_r) = rpqTree.splitRpq(pos_pred_vec[i].pos_e);
                     _rpq_var_to_var_splits_done(rpq_l, rpq_r, elements, predicates_map,
                                                 B_array1, B_array2, false, solution, n_predicates,
                                                 is_negated_pred, n_operators, is_a_path, start);
-                    // std::cout << "Elements: " << elements.size() << std::endl;
-                    // std::cout << "Solutions: " << solution.size() << std::endl;
                     stop = high_resolution_clock::now();
                     time_span = duration_cast<microseconds>(stop - start);
                     total_time = time_span.count();
@@ -2225,14 +1819,7 @@ public:
 #endif
     }
 
-
-
-
-
-
-
 };
-
 
 typedef ring_rpq_split<std::stack<interval_state_type>> ring_rpq_dfs;
 typedef ring_rpq_split<std::queue<interval_state_type>> ring_rpq_bfs;

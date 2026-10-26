@@ -17,14 +17,12 @@
  * with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-
 #ifndef BWT_T
 #define BWT_T
 
 #include "Config.hpp"
 
 using namespace std;
-
 
 class bwt
  {
@@ -37,7 +35,6 @@ class bwt
 
     public:
 
-		
         bwt() {;}
 
 	bwt(int_vector<> & _L, vector<uint64_t> & _C)  
@@ -57,8 +54,6 @@ class bwt
         }
 
         ~bwt() {;}
-
-
 
         uint64_t size()
         {
@@ -102,21 +97,18 @@ class bwt
         {
             return C_select(v+1)-v;
         }
-        
+
         std::vector<uint64_t>
         all_values_in_range(uint64_t lb, uint64_t rb) const
         {
             return L.all_values_in_range(lb, rb);
         }
 
-
-
-
         template<typename word_t>
         void mark(uint64_t c, std::vector<word_t>& B_wt, word_t B_c) const
         {
 	    L.mark<word_t>(c, B_wt, B_c);
-	
+
 	} 
 
         template<typename word_t>
@@ -148,7 +140,6 @@ class bwt
             /*return*/ L.all_active_s_values_in_range_test(lb, rb, D_wt, D, res_vec);
         }
 
-        
 	std::vector<std::pair<uint64_t,uint64_t>>
 	intersect(const std::vector<std::array<uint64_t, 2ul>>& ranges)
 	{

@@ -35,7 +35,6 @@ using namespace sdsl;
 using namespace std;
 
 typedef std::tuple<uint32_t, uint32_t, uint32_t> spo_triple;
-//typedef sdsl::wm_int<bit_vector, rank_support_v<>, select_support_mcl<>, select_support_mcl<>> bwt_type;
 typedef sdsl::wm_int<bit_vector> bwt_type;
 
 typedef sdsl::bit_vector C_type;

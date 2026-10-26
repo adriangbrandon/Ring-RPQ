@@ -27,7 +27,6 @@
 #include <stdlib.h>
 #include <algorithm>
 
-
 std::string parse(const std::string& rpq, int64_t& i,
                   std::unordered_map<std::string, uint64_t>& predicates_map, uint64_t max_P)
 {
@@ -65,7 +64,6 @@ std::string parse(const std::string& rpq, int64_t& i,
         } else if (rpq[i]=='(') {
                 i++;
                 std::string s = parse(rpq, i, predicates_map, max_P);
-                //std::reverse(s.begin(), s.end());
                 str_aux += '(' + s + ')';
                 i++;
         } else {
@@ -75,7 +73,6 @@ std::string parse(const std::string& rpq, int64_t& i,
     }
     return str_aux;
 };
-
 
 std::string parse_reverse(const std::string& rpq, int64_t& i, 
                           std::unordered_map<std::string, uint64_t>& predicates_map, uint64_t max_P)
@@ -92,7 +89,6 @@ std::string parse_reverse(const std::string& rpq, int64_t& i,
             if (rpq[i-1]==')') {
                 i -= 2;
                 std::string s = parse_reverse(rpq, i, predicates_map, max_P);
-                //std::reverse(s.begin(), s.end());
                 str_aux += '(' + s + ')' + _operator;
                 i--;
             } else {
@@ -137,7 +133,6 @@ std::string parse_reverse(const std::string& rpq, int64_t& i,
         } else if (rpq[i]==')') {
             --i;
             std::string s = parse_reverse(rpq, i, predicates_map, max_P);
-            //std::reverse(s.begin(), s.end());
             str_aux += '(' + s + ')';
             i--;
         } else {

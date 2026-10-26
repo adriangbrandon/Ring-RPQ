@@ -30,9 +30,7 @@ class bwt_interval
 public: 
     bwt_interval() {;}
 
-
     ~bwt_interval() {;}
-
 
     bwt_interval(uint64_t _l, uint64_t _r)
     {
@@ -41,7 +39,6 @@ public:
         cur_val = (uint64_t)-1;
         cur_rank = (uint64_t)-1;
     }
-
 
     bwt_interval(const bwt_interval & i)
     {

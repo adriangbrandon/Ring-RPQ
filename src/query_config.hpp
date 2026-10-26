@@ -1,7 +1,6 @@
 #ifndef QUERY_CONFIG
 #define QUERY_CONFIG
 
-
 // type for array D (see the paper)
 typedef uint16_t word_t;
 
