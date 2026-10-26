@@ -69,38 +69,34 @@ regularData *buildNFA(const char *pattern, int length)
     return data;
 }
 
+// Writes the RPQ as a pattern for the NFA parser: every distinct predicate
+// <...> becomes one character (1, 2, ... in order of first appearance) and
+// the concatenation operator '/' is dropped. A single scan: building
+// std::regex objects for this used to dominate the cost of short queries.
 pair<string, unordered_map<uint64_t, char>> rpqToStringPattern(const string &rpq, const unordered_map<string, uint64_t> &predicates)
 {
     unordered_map<uint64_t, char> map;
     char firstUnassigned = 1;
-    auto pattern = rpq;
+    string pattern;
+    pattern.reserve(rpq.size());
 
-    std::regex predRE("(<[^>]*>)");
-    std::sregex_iterator next(rpq.begin(), rpq.end(), predRE);
-    std::sregex_iterator end;
-
-    while (next != end)
+    for (size_t i = 0; i < rpq.size(); ++i)
     {
-        std::smatch match = *next;
-        const auto str = match.str();
-
-        const auto predicateId = predicates.at(str);
-        if (map.find(predicateId) == map.end())
+        if (rpq[i] == '<')
         {
-            map[predicateId] = firstUnassigned;
-
-            // Literal replacement: IRIs contain regex metacharacters such as '.'
-            for (auto at = pattern.find(str); at != string::npos; at = pattern.find(str, at + 1))
-                pattern.replace(at, str.size(), string(1, firstUnassigned));
-
-            ++firstUnassigned;
+            const auto close = rpq.find('>', i);
+            const auto predicateId = predicates.at(rpq.substr(i, close - i + 1));
+            auto it = map.find(predicateId);
+            if (it == map.end())
+                it = map.emplace(predicateId, firstUnassigned++).first;
+            pattern += it->second;
+            i = close;
         }
-        next++;
+        else if (rpq[i] != '/')
+        {
+            pattern += rpq[i];
+        }
     }
-
-    std::regex slashRE("/");
-    pattern = std::regex_replace(pattern, slashRE, "");
-
     return {pattern, map};
 }
 
