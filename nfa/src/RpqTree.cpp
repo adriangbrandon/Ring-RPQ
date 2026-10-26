@@ -64,8 +64,9 @@ PatternData rpqToPatternData(const std::string &rpq,
             map_pred_to_str[predicateId] = str;
             map_id_to_pred[firstUnassigned] = predicateId;
 
-            std::regex replaceRE(str);
-            pattern = std::regex_replace(pattern, replaceRE, std::string(1, firstUnassigned));
+            // Literal replacement: IRIs contain regex metacharacters such as '.'
+            for (auto at = pattern.find(str); at != std::string::npos; at = pattern.find(str, at + 1))
+                pattern.replace(at, str.size(), std::string(1, firstUnassigned));
 
             ++firstUnassigned;
         }

@@ -8,6 +8,7 @@
 #include <unordered_map>
 #include <vector>
 #include "RpqAutomata.hpp"
+#include "RpqTree.hpp"
 
 extern int OptDetWidth;
 
@@ -85,6 +86,20 @@ int main() {
             automaton.next(2, 2, FWD) != 4) {
             std::cerr << "FAIL literal IRIs: " << automaton.next(initial, 1, FWD) << " "
                       << automaton.next(initial, 2, FWD) << " " << automaton.next(2, 2, FWD) << "\n";
+            failures++;
+        }
+    }
+
+    // B13b: the same for the syntax tree used to split RPQs. Both positions
+    // of <a.c>/<abc> are mandatory (one group each) with their own predicates.
+    {
+        const std::unordered_map<std::string, uint64_t> dotted = {{"<a.c>", 1}, {"<abc>", 2}};
+        RpqTree tree("<a.c><abc>", dotted, 10);
+        auto mandatory = tree.getMandatoryData();
+        if (mandatory.size() != 2 || mandatory[0].pred_b != 1 || mandatory[1].pred_b != 2) {
+            std::cerr << "FAIL literal IRIs in RpqTree: " << mandatory.size() << " groups";
+            for (const auto &m : mandatory) std::cerr << " [" << m.pred_b << "," << m.pred_e << "]";
+            std::cerr << "\n";
             failures++;
         }
     }
