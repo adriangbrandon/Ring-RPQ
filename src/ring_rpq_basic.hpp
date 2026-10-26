@@ -1106,9 +1106,9 @@ public:
             start = i1;
             while (rpq.at(i1) != '>') ++i1;
             if (negated_pred_v[k])
-                pred_v.push_back(predicates_map["<" + rpq.substr(start + 2, i1 - start - 1)]);
+                pred_v.push_back(predicates_map.at("<" + rpq.substr(start + 2, i1 - start - 1)));
             else
-                pred_v.push_back(predicates_map[rpq.substr(start, i1 - start + 1)]);
+                pred_v.push_back(predicates_map.at(rpq.substr(start, i1 - start + 1)));
 
             I_S_v.push_back(std::pair<uint64_t, uint64_t>(
                     L_S.get_C(pred_v[k] + real_max_P),
@@ -1178,9 +1178,9 @@ public:
             start = i1;
             while (rpq.at(i1) != '>') ++i1;
             if (negated_pred_v[k])
-                pred_v.push_back(predicates_map["<" + rpq.substr(start + 2, i1 - start - 1)]);
+                pred_v.push_back(predicates_map.at("<" + rpq.substr(start + 2, i1 - start - 1)));
             else
-                pred_v.push_back(predicates_map[rpq.substr(start, i1 - start + 1)]);
+                pred_v.push_back(predicates_map.at(rpq.substr(start, i1 - start + 1)));
 
             I_S_v.push_back(std::pair<uint64_t, uint64_t>(
                     L_S.get_C(pred_v[k] + real_max_P),
@@ -1380,11 +1380,11 @@ public:
             for (i = 0; rpq.at(i) != '>'; ++i);
 
             if (query_type == VAR_TO_CONST) {
-                pred_1 = predicates_map[rpq.substr(0, i + 1)];
-                pred_2 = real_max_P + predicates_map[rpq.substr(i + 1, rpq.size() - 1)];  // actually, ^pred_2
+                pred_1 = predicates_map.at(rpq.substr(0, i + 1));
+                pred_2 = real_max_P + predicates_map.at(rpq.substr(i + 1, rpq.size() - 1));  // actually, ^pred_2
             } else {
-                pred_1 = real_max_P + predicates_map[rpq.substr(i + 1, rpq.size() - 1)];  // actually, ^pred_2
-                pred_2 = predicates_map[rpq.substr(0, i + 1)];
+                pred_1 = real_max_P + predicates_map.at(rpq.substr(i + 1, rpq.size() - 1));  // actually, ^pred_2
+                pred_2 = predicates_map.at(rpq.substr(0, i + 1));
             }
 
             // first, backward search for object ^pred_2, starting from the L_P interval of object
@@ -1446,15 +1446,15 @@ public:
                 uint64_t pred_1, pred_2;
                 // first, negates pred_1
                 if (negated_p1) {
-                    pred_1 = real_max_P + predicates_map["<" + rpq.substr(2, i - 1)];
+                    pred_1 = real_max_P + predicates_map.at("<" + rpq.substr(2, i - 1));
                     //cout << "<"+ rpq.substr(2, i-1) << endl;
                 } else
-                    pred_1 = predicates_map[rpq.substr(0, i + 1)];
+                    pred_1 = predicates_map.at(rpq.substr(0, i + 1));
                 // then, negates pred_2
                 if (negated_p2)
-                    pred_2 = predicates_map["<" + rpq.substr(i + 3, rpq.size() - 1)];
+                    pred_2 = predicates_map.at("<" + rpq.substr(i + 3, rpq.size() - 1));
                 else
-                    pred_2 = real_max_P + predicates_map[rpq.substr(i + 1, rpq.size() - 1)];  // actually, ^pred_2
+                    pred_2 = real_max_P + predicates_map.at(rpq.substr(i + 1, rpq.size() - 1));  // actually, ^pred_2
 
                 std::pair<uint64_t, uint64_t>
                         Is_p1 = std::pair<uint64_t, uint64_t>(L_S.get_C(pred_1),
@@ -1518,13 +1518,13 @@ public:
             bool negated_p2 = rpq.at(i + 2) == '%';
 
             if (negated_p1) {
-                pred_fixed = real_max_P + predicates_map["<" + rpq.substr(2, i - 1)]; //^pred_fixed
+                pred_fixed = real_max_P + predicates_map.at("<" + rpq.substr(2, i - 1)); //^pred_fixed
             } else
-                pred_fixed = predicates_map[rpq.substr(0, i + 1)]; //pred_fixed
+                pred_fixed = predicates_map.at(rpq.substr(0, i + 1)); //pred_fixed
             if (negated_p2)
-                pred_open = predicates_map["<" + rpq.substr(i + 3, rpq.size() - 1)]; //^(^pred_open)
+                pred_open = predicates_map.at("<" + rpq.substr(i + 3, rpq.size() - 1)); //^(^pred_open)
             else
-                pred_open = real_max_P + predicates_map[rpq.substr(i + 1, rpq.size() - 1)];  //^pred_open
+                pred_open = real_max_P + predicates_map.at(rpq.substr(i + 1, rpq.size() - 1));  //^pred_open
 
              if(query_type == VAR_TO_CONST) std::swap(pred_fixed, pred_open);
 
@@ -1595,15 +1595,15 @@ public:
                 uint64_t pred_1, pred_2;
                 // first, negates pred_1
                 if (negated_p1) {
-                    pred_1 = real_max_P + predicates_map["<" + rpq.substr(2, i - 1)];
+                    pred_1 = real_max_P + predicates_map.at("<" + rpq.substr(2, i - 1));
                     //cout << "<"+ rpq.substr(2, i-1) << endl;
                 } else
-                    pred_1 = predicates_map[rpq.substr(0, i + 1)];
+                    pred_1 = predicates_map.at(rpq.substr(0, i + 1));
                 // then, negates pred_2
                 if (negated_p2)
-                    pred_2 = predicates_map["<" + rpq.substr(i + 3, rpq.size() - 1)];
+                    pred_2 = predicates_map.at("<" + rpq.substr(i + 3, rpq.size() - 1));
                 else
-                    pred_2 = real_max_P + predicates_map[rpq.substr(i + 1, rpq.size() - 1)];  // actually, ^pred_2
+                    pred_2 = real_max_P + predicates_map.at(rpq.substr(i + 1, rpq.size() - 1));  // actually, ^pred_2
 
                 std::pair<uint64_t, uint64_t>
                         Is_p1 = std::pair<uint64_t, uint64_t>(L_S.get_C(pred_1),
@@ -1674,9 +1674,9 @@ public:
         if (n_predicates == 1 and n_operators == 0) {
             uint64_t predicate;
             if (is_negated_pred)
-                predicate = real_max_P + predicates_map["<" + rpq.substr(2, rpq.size() - 1)];
+                predicate = real_max_P + predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
             else
-                predicate = predicates_map[rpq];
+                predicate = predicates_map.at(rpq);
 
             // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
             high_resolution_clock::time_point start = high_resolution_clock::now();
@@ -1726,9 +1726,9 @@ public:
         if (n_predicates == 1 and n_operators == 0) {
             uint64_t predicate;
             if (is_negated_pred)
-                predicate = real_max_P + predicates_map["<" + rpq.substr(2, rpq.size() - 1)];
+                predicate = real_max_P + predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
             else
-                predicate = predicates_map[rpq];
+                predicate = predicates_map.at(rpq);
 
             // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
 
@@ -1775,9 +1775,9 @@ public:
         if (n_predicates == 1 and n_operators == 0) {
             uint64_t predicate;
             if (is_negated_pred)
-                predicate = predicates_map["<" + rpq.substr(2, rpq.size() - 1)];
+                predicate = predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
             else
-                predicate = real_max_P + predicates_map[rpq];
+                predicate = real_max_P + predicates_map.at(rpq);
 
             // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
 
@@ -1834,9 +1834,9 @@ public:
         if (n_predicates == 1 and n_operators == 0) {
             uint64_t predicate;
             if (is_negated_pred)
-                predicate = predicates_map["<" + rpq.substr(2, rpq.size() - 1)];
+                predicate = predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
             else
-                predicate = real_max_P + predicates_map[rpq];
+                predicate = real_max_P + predicates_map.at(rpq);
 
             // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
 
@@ -1889,9 +1889,9 @@ public:
         if (n_predicates == 1 and n_operators == 0) {
             uint64_t predicate;
             if (is_negated_pred)
-                predicate = predicates_map["<" + rpq.substr(2, rpq.size() - 1)];
+                predicate = predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
             else
-                predicate = predicates_map[rpq];
+                predicate = predicates_map.at(rpq);
 
             // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
             high_resolution_clock::time_point start = high_resolution_clock::now();
@@ -1969,9 +1969,9 @@ public:
         if (n_predicates == 1 and n_operators == 0) {
             uint64_t predicate;
             if (is_negated_pred)
-                predicate = predicates_map["<" + rpq.substr(2, rpq.size() - 1)];
+                predicate = predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
             else
-                predicate = predicates_map[rpq];
+                predicate = predicates_map.at(rpq);
 
             // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
             single_predicate_query(predicate, 0, VAR_TO_VAR, is_negated_pred, bound,
@@ -2040,9 +2040,9 @@ public:
         if (n_predicates == 1 and n_operators == 0) {
             uint64_t predicate;
             if (is_negated_pred)
-                predicate = predicates_map["<" + rpq.substr(2, rpq.size() - 1)];
+                predicate = predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
             else
-                predicate = predicates_map[rpq];
+                predicate = predicates_map.at(rpq);
 
             // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
             single_predicate_query(predicate, 0, VAR_TO_VAR, is_negated_pred, bound,
@@ -2109,9 +2109,9 @@ public:
         if (n_predicates == 1 and n_operators == 0) {
             uint64_t predicate;
             if (is_negated_pred)
-                predicate = predicates_map["<" + rpq.substr(2, rpq.size() - 1)];
+                predicate = predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
             else
-                predicate = predicates_map[rpq];
+                predicate = predicates_map.at(rpq);
 
             // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
             high_resolution_clock::time_point start = high_resolution_clock::now();
@@ -2191,9 +2191,9 @@ public:
         if (n_predicates == 1 and n_operators == 0) {
             uint64_t predicate;
             if (is_negated_pred)
-                predicate = predicates_map["<" + rpq.substr(2, rpq.size() - 1)];
+                predicate = predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
             else
-                predicate = predicates_map[rpq];
+                predicate = predicates_map.at(rpq);
 
             // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
             single_predicate_query(predicate, 0, VAR_TO_VAR, is_negated_pred, bound,
@@ -2260,9 +2260,9 @@ public:
         if (n_predicates == 1 and n_operators == 0) {
             uint64_t predicate;
             if (is_negated_pred)
-                predicate = predicates_map["<" + rpq.substr(2, rpq.size() - 1)];
+                predicate = predicates_map.at("<" + rpq.substr(2, rpq.size() - 1));
             else
-                predicate = predicates_map[rpq];
+                predicate = predicates_map.at(rpq);
 
             // cuidado, lo anterior asume que los negados han sido manipulados desde afuera, lo cual es cierto en la manera que los estoy escribiendo en el log que manejo, pero hay que hacerlo de una forma mas general.
             high_resolution_clock::time_point start = high_resolution_clock::now();

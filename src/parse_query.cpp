@@ -58,7 +58,7 @@ std::string parse(const std::string& rpq, int64_t& i,
                 }
                 s += '>';
                 s_aux += '>';
-                predicates_map[s] = max_P + predicates_map[s_aux];
+                predicates_map[s] = max_P + predicates_map.at(s_aux);
                 str_aux += s;
                 i++;
             }
@@ -110,7 +110,7 @@ std::string parse_reverse(const std::string& rpq, int64_t& i,
                 std::reverse(s.begin(), s.end());
                 if (s[1] == '%') {
                     std::reverse(s_aux.begin(), s_aux.end());
-                    predicates_map[s] = max_P + predicates_map[s_aux];
+                    predicates_map[s] = max_P + predicates_map.at(s_aux);
                 }
                 str_aux += s + _operator;
                 i--;
@@ -130,7 +130,7 @@ std::string parse_reverse(const std::string& rpq, int64_t& i,
             std::reverse(s.begin(), s.end());
             if (s[1] == '%') {
                 std::reverse(s_aux.begin(), s_aux.end());
-                predicates_map[s] = max_P + predicates_map[s_aux];
+                predicates_map[s] = max_P + predicates_map.at(s_aux);
             }
             str_aux += s;
             i--;
