@@ -53,9 +53,6 @@ namespace selectivity {
     }
 
 
-    /*inline uint64_t distinct_values(const uint64_t l, const uint64_t r, bwt_nose &L_S){
-        return  L_S.count_distinct_values(l, r);
-    }*/
 
     struct info {
         double weight;
@@ -63,102 +60,7 @@ namespace selectivity {
         bool first_left;
     };
 
-    struct info_preds {
-        double weight;
-        split_type  split;
-        uint64_t mand_pred_left;
-        uint64_t mand_pred_right;
-    };
 
-    class h_distinct {
-        std::vector<uint64_t> m_s;
-        std::vector<uint64_t> m_t;
-        std::vector<double> m_l;
-        std::vector<double> m_r;
-        uint64_t m_max_p;
-        uint64_t m_sigma;
-
-    public:
-
-
-
-        h_distinct(const std::vector<PairPredPos> &preds,
-                   bwt_nose &L_S, bwt_type &wt_pred_s,
-                        uint64_t maxP, uint64_t sigma) {
-
-            m_max_p = maxP;
-            m_sigma = sigma;
-            //m_t.push_back(-1ULL);
-            for (const auto &pair : preds) {
-
-                auto e_d = L_S.get_C(pair.pred_e + 1) - 1;
-                auto b_d = L_S.get_C(pair.pred_e);
-                auto v_target = distinct_values(b_d, e_d, wt_pred_s);
-                m_t.push_back(v_target);
-
-                auto rev_id = reverse(pair.pred_b, m_max_p);
-                auto e_r = L_S.get_C(rev_id + 1) - 1;
-                auto b_r = L_S.get_C(rev_id);
-                auto v_source = distinct_values(b_r, e_r, wt_pred_s);
-                m_s.push_back(v_source);
-            }
-            auto s = m_s.size();
-            m_r.resize(s);
-            //m_r[s-1]=1;
-            m_l.resize(s);
-            // m_l[0]=1;
-            for(uint64_t i = 0; i < s; ++i){
-                m_r[i] = m_t[i] / (double) m_s[i];
-                m_l[i] = m_s[i] / (double) m_t[i];
-            }
-        }
-
-        info simple(const uint64_t ith){
-            info res;
-            //double a;
-            if(m_s[ith] < m_t[ith]){
-                res.split = source;
-                res.weight = m_s[ith] / (double) (m_sigma);
-                double w_r = 1, w_l = 1;
-                for(uint64_t i = ith; i < m_r.size(); ++i){
-                    w_r *= m_r[i];
-                }
-                for(int64_t i = ith-1; i >= 0; --i){
-                    w_l *= m_l[i];
-                }
-                res.first_left = (w_r >= w_l);
-            }else{
-                res.split = target;
-                res.weight = m_t[ith] / (double) (m_sigma);
-                double w_r = 1, w_l = 1;
-                for(uint64_t i = ith+1; i < m_r.size(); ++i){
-                    w_r *= m_r[i];
-                }
-                for(int64_t i = ith; i >= 0; --i){
-                    w_l *= m_l[i];
-                }
-                res.first_left = (w_r >= w_l);
-            }
-
-
-            return res;
-        }
-
-        info intersection(const uint64_t ith){
-            info res;
-            res.split = intersect;
-            res.weight = (double) (m_s[ith+1] * m_t[ith]) / (double) (m_sigma * m_sigma);
-            double w_r = 1, w_l = 1;
-            for(uint64_t i = ith+1; i < m_r.size(); ++i){
-                w_r *= m_r[i];
-            }
-            for(int64_t i = ith; i >= 0; --i){
-                w_l *= m_l[i];
-            }
-            res.first_left = (w_r >= w_l);
-            return res;
-        }
-    };
 
     template<class Type>
     void printVector(std::vector<Type> &v){

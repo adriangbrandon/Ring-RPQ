@@ -13,16 +13,4 @@ namespace std {
     };
 }
 
-uint32_t* dat;
-
-// Utility function for suffix array construction
-int compare (const void *p1, const void *p2)
-{
-    uint64_t r1 = *((uint64_t*)p1);
-    uint64_t r2 = *((uint64_t*)p2);
-    if (r1 == r2) return 0;
-    while (dat[r1] == dat[r2]) { r1++; r2++; }
-    return dat[r1]-dat[r2];
-}
-
 #endif

@@ -19,7 +19,7 @@
 #ifndef BWT_INTERVAL
 #define BWT_INTERVAL
 
-#include "bwt.hpp"
+#include <cstdint>
 
 class bwt_interval 
 {
@@ -49,39 +49,6 @@ public:
         r = i.r;
         cur_val = i.cur_val;
         cur_rank = i.cur_rank;
-    }
-
-    uint64_t begin(bwt & B)
-    {
-        return B.min_in_range(l, r);
-    }
-
-    uint64_t next_value(uint64_t val, bwt & B)
-    {
-        return B.range_next_value(val, l, r);
-    }
-
-    inline uint64_t end()
-    {
-        return 0;  // assumes 0 is not stored in the triples
-    }
-
-    inline uint64_t get_cur_value()
-    {
-        return cur_val;
-    }
-
-    inline std::pair<uint64_t, uint64_t>
-    get_stored_values()
-    {
-        return std::pair<uint64_t, uint64_t>(cur_val, cur_rank);
-    }
-
-    inline void 
-    set_stored_values(uint64_t _cur_val, uint64_t _r)
-    {
-        cur_val = _cur_val;
-        cur_rank = _r;
     }
 
     inline void set_right(uint64_t _r){

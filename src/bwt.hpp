@@ -35,11 +35,8 @@ class bwt
     C_select_type C_select;
     C_select0_type C_select0;
 
-    std::vector<uint64_t> v1_aux;
-    std::vector<uint64_t> v2_aux;
     public:
 
-        std::vector<uint64_t> C;
 		
         bwt() {;}
 
@@ -61,10 +58,6 @@ class bwt
 
         ~bwt() {;}
 
-        uint64_t operator[](uint64_t i) 
-	{
-	    return L[i];
-	}
 
 
         uint64_t size()
@@ -88,19 +81,6 @@ class bwt
             util::init_support(C_rank,C_bv);
             util::init_support(C_select,C_bv);
             util::init_support(C_select0,C_bv);
-            v1_aux = std::vector<uint64_t>(L.sigma);
-            v2_aux = std::vector<uint64_t>(L.sigma); 
-        }
-
-        uint64_t LF(uint64_t i)
-        {
-            uint64_t s = L[i];		 	
-            return get_C(s) + L.rank(i, s) - 1;
-        }
-
-        uint64_t nElems(uint64_t val)
-        {
-            return get_C(val+1)-get_C(val);
         }
 
         pair<uint64_t, uint64_t> 
@@ -118,86 +98,11 @@ class bwt
             return pair<uint64_t, uint64_t>(s, e-1);
         }
 
-        inline uint64_t bsearch_C(uint64_t value)
-        {
-            uint64_t r = C_rank(C_select0(value+1));
-            return r;  
-        }
-
         inline uint64_t get_C(uint64_t v) const
         {
             return C_select(v+1)-v;
         }
-
-        inline uint64_t ranky(uint64_t pos, uint64_t val)
-        {
-            return L.rank(pos, val);
-        }
-
-        inline uint64_t rank(uint64_t pos, uint64_t val)
-        {
-            return L.rank(get_C(pos), val);
-        }
-
-        inline uint64_t select(uint64_t _rank, uint64_t val)
-        {
-            return L.select(_rank, val);
-        }
-
-        inline std::pair<uint64_t,uint64_t> select_next(uint64_t pos, uint64_t val, uint64_t n_elems)
-        {
-            return L.select_next(get_C(pos), val, n_elems);
-        }
-
-        inline uint64_t min_in_range(uint64_t l, uint64_t r)
-        {
-            return L.range_minimum_query(l, r);
-        }
-
-        inline uint64_t range_next_value(uint64_t x, uint64_t l, uint64_t r)
-        {
-            return L.range_next_value(x, l, r);
-        }
         
-        std::vector<pair<uint64_t, uint64_t>>
-        //inline void
-        values_in_range(uint64_t pos_min, uint64_t pos_max, uint64_t sigma/*, std::vector<uint64_t> & values, uint64_t & k*/)
-        { 
-            //interval_symbols(L, pos_min, pos_max+1, k, values, r_i, r_j);
-            return L.range_search_2d(pos_min, pos_max, 1, sigma).second;
-        } 
-
-        // backward search for pattern of length 1
-        pair<uint64_t, uint64_t> backward_search_1_interval(uint64_t P) const
-        {
-            return pair<uint64_t, uint64_t>(get_C(P), get_C(P+1)-1);
-        }
-
-        // backward search for pattern of length 1
-        pair<uint64_t, uint64_t> backward_search_1_rank(uint64_t P, uint64_t S) const
-        {
-            uint64_t s = L.rank(get_C(P), S);
-            uint64_t e = L.rank(get_C(P+1), S);
-            return pair<uint64_t, uint64_t>(s, e);
-        }
-
-	// backward search for pattern PQ of length 2
-	// returns an empty interval if search is unsuccessful
-        pair<uint64_t, uint64_t> 
-        backward_search_2_interval(uint64_t P, pair<uint64_t, uint64_t> &I) const
-        {
-            return pair<uint64_t, uint64_t>(get_C(P)+I.first, get_C(P)+I.second-1);
-        }
-
-        pair<uint64_t, uint64_t> 
-        backward_search_2_rank(uint64_t P, uint64_t S, pair<uint64_t, uint64_t> &I) const
-        {
-            uint64_t c = get_C(P);
-            uint64_t s = L.rank(c+I.first, S);
-            uint64_t e = L.rank(c+I.second, S);
-            return pair<uint64_t, uint64_t>(s, e);			
-        }
-
         std::vector<uint64_t>
         all_values_in_range(uint64_t lb, uint64_t rb) const
         {
@@ -221,16 +126,6 @@ class bwt
 
         }
 
-
-        template<typename word_t>
-        std::vector<uint64_t> 
-        all_active_p_values_in_range(uint64_t lb, uint64_t rb, 
-                                     std::vector<word_t>& B_wt, word_t D,
-                                     bool report=true) const 
-        {
-            return L.all_active_p_values_in_range<word_t>(lb, rb, B_wt, D);
-        }
-
         template<typename word_t>
         //std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>>
         void
@@ -243,15 +138,6 @@ class bwt
         }
 
         template <typename word_t>
-        std::vector<std::pair<uint64_t, word_t>>
-        all_active_s_values_in_range(uint64_t lb, uint64_t rb,
-                                   initializable_array<word_t>& D_wt, word_t D,
-                                   bool report=true) const
-        {
-	    return L.all_active_s_values_in_range(lb, rb, D_wt, D); 	
-	} 
-
-        template <typename word_t>
         //std::vector<std::tuple<uint64_t, word_t,std::pair<uint64_t,uint64_t>>>
         void
         all_active_s_values_in_range_test(uint64_t lb, uint64_t rb,
@@ -261,14 +147,6 @@ class bwt
         {
             /*return*/ L.all_active_s_values_in_range_test(lb, rb, D_wt, D, res_vec);
         }
-
-
-        void all_values_in_range_bounded(uint64_t lb, uint64_t rb, 
-                                         std::vector<uint64_t>& res_vec, uint64_t bound, 
-     		         	         bool report=true) const 
-        {
-	    L.all_values_in_range_bounded(lb, rb, res_vec, bound, report);
-	};
 
         
 	std::vector<std::pair<uint64_t,uint64_t>>
