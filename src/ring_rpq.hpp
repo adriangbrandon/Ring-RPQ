@@ -331,117 +331,6 @@ private:
         return queue.front();
     }
 
-    void next_step_objects(RpqAutomata &A, std::vector<word_t> &B_array,
-                           initializable_array<word_t> &D_array,
-                           word_t current_D, bwt_interval &I_p,
-                           Container &ist_container,
-                           std::vector<uint64_t> &objects){
-
-        //PART1: Finding predicates from the object whose range in L_p is I_p
-        std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>> pred_vec;
-        L_P.all_active_p_values_in_range_test<word_t>(I_p.left(), I_p.right(), B_array, current_D, pred_vec);
-
-        std::pair<uint64_t, uint64_t> interval;
-        uint64_t c;
-        //PART2: For each predicate, the values in L_S are obtained by using a backward step
-        for (uint64_t i = 0; i < pred_vec.size(); i++) {
-            interval = L_P.backward_step_test(I_p.left(), I_p.right(), pred_vec[i].first,
-                                              pred_vec[i].second.first,
-                                              pred_vec[i].second.second);
-            c = L_S.get_C(pred_vec[i].first);
-            std::vector<std::tuple<uint64_t, word_t, std::pair<uint64_t, uint64_t>>> subj_vec;
-            L_S.all_active_s_values_in_range_test<word_t>(c + interval.first, c + interval.second,
-                                                          D_array,
-                                                          (word_t) A.next(current_D, pred_vec[i].first, BWD),
-                                                          subj_vec);
-
-            //PART3: Map the range of each subject to the range of objects
-            for (uint64_t j = 0; j < subj_vec.size(); j++) {
-
-                if (A.atFinal(get<1>(subj_vec[j]), BWD))
-                    objects.push_back(get<0>(subj_vec[j]));
-
-                push_merge_interval(ist_container, subj_vec[j]);
-            }
-        }
-
-    }
-
-    void next_step_const_to_var(RpqAutomata &A, std::vector<word_t> &B_array,
-                                initializable_array<word_t> &D_array,
-                                word_t current_D, bwt_interval &I_p,
-                                uint64_t initial_object,
-                                Container &ist_container,
-                                std::vector<std::pair<uint64_t, uint64_t>> &solutions,
-                                bool const_to_var = true){
-
-        //PART1: Finding predicates from the object whose range in L_p is I_p
-        std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>> pred_vec;
-        L_P.all_active_p_values_in_range_test<word_t>(I_p.left(), I_p.right(), B_array, current_D, pred_vec);
-        std::pair<uint64_t, uint64_t> interval;
-        uint64_t c;
-        //PART2: For each predicate, the values in L_S are obtained by using a backward step
-        for (uint64_t i = 0; i < pred_vec.size(); i++) {
-            interval = L_P.backward_step_test(I_p.left(), I_p.right(), pred_vec[i].first,
-                                              pred_vec[i].second.first,
-                                              pred_vec[i].second.second);
-            c = L_S.get_C(pred_vec[i].first);
-            std::vector<std::tuple<uint64_t, word_t, std::pair<uint64_t, uint64_t>>> subj_vec;
-            L_S.all_active_s_values_in_range_test<word_t>(c + interval.first, c + interval.second,
-                                                          D_array, (word_t) A.next(current_D, pred_vec[i].first, BWD)
-                    ,subj_vec);
-            //PART3: Map the range of each subject to the range of objects
-            paths += subj_vec.size();
-            for (uint64_t j = 0; j < subj_vec.size(); j++) {
-                push_merge_interval(ist_container, subj_vec[j]);
-                if (A.atFinal(get<1>(subj_vec[j]), BWD)) {
-                    if(const_to_var){
-                        solutions.emplace_back(initial_object, get<0>(subj_vec[j]));
-                    }else{
-                        solutions.emplace_back(get<0>(subj_vec[j]), initial_object);
-                    }
-                }
-            }
-        }
-
-    }
-
-    bool next_step_const_to_const(RpqAutomata &A, std::vector<word_t> &B_array,
-                             initializable_array<word_t> &D_array,
-                             word_t current_D, bwt_interval &I_p,
-                             uint64_t const_1, //start with it
-                             uint64_t const_2,
-                             Container &ist_container){
-
-        //PART1: Finding predicates from the object whose range in L_p is I_p
-        std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>> pred_vec;
-        L_P.all_active_p_values_in_range_test<word_t>(I_p.left(), I_p.right(), B_array, current_D, pred_vec);
-
-        std::pair<uint64_t, uint64_t> interval;
-        uint64_t c;
-        //PART2: For each predicate, the values in L_S are obtained by using a backward step
-        for (uint64_t i = 0; i < pred_vec.size(); i++) {
-            interval = L_P.backward_step_test(I_p.left(), I_p.right(), pred_vec[i].first,
-                                              pred_vec[i].second.first,
-                                              pred_vec[i].second.second);
-            c = L_S.get_C(pred_vec[i].first);
-            std::vector<std::tuple<uint64_t, word_t, std::pair<uint64_t, uint64_t>>> subj_vec;
-            L_S.all_active_s_values_in_range_test<word_t>(c + interval.first, c + interval.second,
-                                                          D_array, (word_t) A.next(current_D, pred_vec[i].first, BWD),
-                                                          subj_vec);
-
-            //PART3: Map the range of each subject to the range of objects
-            for (uint64_t j = 0; j < subj_vec.size(); j++) {
-                push_merge_interval(ist_container, subj_vec[j]);
-                if (get<0>(subj_vec[j]) == const_2 && A.atFinal(get<1>(subj_vec[j]), BWD)) {
-                    return true;
-                }
-            }
-        }
-        return false;
-
-    }
-
     void push_merge_interval(Container& ist_container,
                              const std::tuple<uint64_t, word_t, std::pair<uint64_t, uint64_t>> &element){
 
@@ -466,6 +355,137 @@ private:
         }else{
             ist_container.push(interval_state_type{bwt_interval(lb, rb),get<1>(element)});
         }
+    }
+
+    // ---------------------------------------------------------------------
+    // Traversal of the product graph (Section 4). Every traversal visits
+    // ranges of objects (in L_P) together with the set D of active NFA states,
+    // simulating the automaton backwards from its final states.
+
+    // Time limit of a query (TIME_OUT seconds since start).
+    struct deadline {
+        high_resolution_clock::time_point start;
+        bool expired() const {
+            duration<double> elapsed = duration_cast<microseconds>(high_resolution_clock::now() - start);
+            return elapsed.count() > TIME_OUT;
+        }
+    };
+
+    enum class traversal_end { exhausted, stopped, timed_out };
+
+    // One step from the object range I_p with states current_D:
+    //  1. distinct predicates of I_p leading to an active state (Section 4.1),
+    //  2. for each one, the subjects not yet visited with those states (4.2),
+    //  3. each subject is queued as an object range (4.3).
+    // visit(node) is called for every reached node where the automaton accepts;
+    // it returns true to stop the traversal.
+    template<class Visitor>
+    bool next_step(RpqAutomata &A, std::vector<word_t> &B_array,
+                   initializable_array<word_t> &D_array,
+                   word_t current_D, bwt_interval &I_p,
+                   Container &ist_container, Visitor &visit) {
+        std::vector<std::pair<uint64_t, std::pair<uint64_t, uint64_t>>> pred_vec;
+        L_P.all_active_p_values_in_range_test<word_t>(I_p.left(), I_p.right(), B_array, current_D, pred_vec);
+
+        for (uint64_t i = 0; i < pred_vec.size(); i++) {
+            auto interval = L_P.backward_step_test(I_p.left(), I_p.right(), pred_vec[i].first,
+                                                   pred_vec[i].second.first,
+                                                   pred_vec[i].second.second);
+            uint64_t c = L_S.get_C(pred_vec[i].first);
+            std::vector<std::tuple<uint64_t, word_t, std::pair<uint64_t, uint64_t>>> subj_vec;
+            L_S.all_active_s_values_in_range_test<word_t>(c + interval.first, c + interval.second,
+                                                          D_array,
+                                                          (word_t) A.next(current_D, pred_vec[i].first, BWD),
+                                                          subj_vec);
+            paths += subj_vec.size();
+            for (uint64_t j = 0; j < subj_vec.size(); j++) {
+                push_merge_interval(ist_container, subj_vec[j]);
+                if (A.atFinal(get<1>(subj_vec[j]), BWD) && visit(get<0>(subj_vec[j])))
+                    return true;
+            }
+        }
+        return false;
+    }
+
+    // Runs the traversal until no range is left, visit() stops it or the
+    // deadline expires (checked after every step; it wins over a stop).
+    template<class Visitor>
+    traversal_end traverse(RpqAutomata &A, std::vector<word_t> &B_array,
+                           initializable_array<word_t> &D_array,
+                           Container &ist_container, const deadline &limit, Visitor visit) {
+        while (!ist_container.empty()) {
+            auto ist_top = first_element(ist_container);
+            ist_container.pop();
+            bool stop = next_step(A, B_array, D_array, ist_top.current_D, ist_top.interval,
+                                  ist_container, visit);
+            if (limit.expired()) return traversal_end::timed_out;
+            if (stop) return traversal_end::stopped;
+        }
+        return traversal_end::exhausted;
+    }
+
+    // Nodes where the automaton accepts, starting from every object at once
+    // (first half of the variable-to-variable strategies). Returns true, and
+    // reports nothing, if the automaton accepts the empty word: then every
+    // node qualifies.
+    bool objects_reached(RpqAutomata &A, std::vector<uint64_t> &objects,
+                         std::vector<word_t> &B_array, high_resolution_clock::time_point start) {
+        initializable_array<word_t> D_array(4 * (max_O + 1), 0);
+        word_t current_D = (word_t) A.getFinalStates();
+        if (A.atFinal(current_D, BWD)) return true;
+
+        Container ist_container;
+        ist_container.push(interval_state_type{bwt_interval(1, nTriples), current_D});
+        traverse(A, B_array, D_array, ist_container, deadline{start},
+                 [&](uint64_t node) { objects.push_back(node); return false; });
+        return false;
+    }
+
+    // Every node reached from `node` where the automaton accepts, reported as
+    // (node, x) if node_is_subject and as (x, node) otherwise. Returns true on
+    // timeout.
+    bool reach_from(RpqAutomata &A, std::vector<word_t> &B_array, uint64_t node,
+                    std::vector<std::pair<uint64_t, uint64_t>> &solutions,
+                    bool node_is_subject, high_resolution_clock::time_point start) {
+        initializable_array<word_t> D_array(4 * (max_O + 1), 0);
+        Container ist_container;
+        word_t current_D = (word_t) A.getFinalStates();
+        ist_container.push(interval_state_type{bwt_interval(L_P.get_C(node), L_P.get_C(node + 1) - 1),
+                                               current_D});
+        if (A.atFinal(current_D, BWD)) {
+            solutions.emplace_back(node, node);
+            markD(node, L_S.max_level(), D_array, current_D);
+        }
+        auto end = traverse(A, B_array, D_array, ist_container, deadline{start}, [&](uint64_t x) {
+            if (node_is_subject) solutions.emplace_back(node, x);
+            else solutions.emplace_back(x, node);
+            return false;
+        });
+        return end == traversal_end::timed_out;
+    }
+
+    // Reports (from, to) -- or (to, from) if !from_is_subject -- if the
+    // automaton accepts at `to` starting from `from`. Returns true on timeout.
+    bool reaches(RpqAutomata &A, std::vector<word_t> &B_array, uint64_t from, uint64_t to,
+                 std::vector<std::pair<uint64_t, uint64_t>> &solutions,
+                 bool from_is_subject, high_resolution_clock::time_point start) {
+        initializable_array<word_t> D_array(4 * (max_O + 1), 0);
+        Container ist_container;
+        word_t current_D = (word_t) A.getFinalStates();
+        ist_container.push(interval_state_type{bwt_interval(L_P.get_C(from), L_P.get_C(from + 1) - 1),
+                                               current_D});
+        if (from == to && A.atFinal(current_D, BWD)) {
+            solutions.emplace_back(from, from);
+            return false;
+        }
+        auto end = traverse(A, B_array, D_array, ist_container, deadline{start},
+                            [&](uint64_t x) { return x == to; });
+        if (end == traversal_end::timed_out) return true;
+        if (end == traversal_end::stopped) {
+            if (from_is_subject) solutions.emplace_back(from, to);
+            else solutions.emplace_back(to, from);
+        }
+        return false;
     }
 
     inline void get_elements_intersection(const uint64_t pred_1, const uint64_t pred_2,
@@ -567,127 +587,6 @@ private:
         }
         return {i_split, sel_min};
     }
-
-    bool rpq_var_to_var_obtain_o(RpqAutomata &A,
-                                 std::vector<uint64_t> &object_vector,
-                                 std::vector<word_t> &B_array,
-                                 high_resolution_clock::time_point start) {
-
-        high_resolution_clock::time_point stop;
-        double total_time = 0.0;
-        duration<double> time_span;
-
-        initializable_array<word_t> D_array(4 * (max_O + 1), 0);
-
-        word_t current_D = (word_t) A.getFinalStates();
-        if (A.atFinal(current_D, BWD)) {
-            return true;
-        }
-
-        bool time_out = false;
-        Container ist_container; //contains intervals with NFA states
-        ist_container.push(interval_state_type{bwt_interval(1, nTriples), current_D});
-        while (!time_out && !ist_container.empty()) {
-            auto ist_top = first_element(ist_container);
-            ist_container.pop();
-            next_step_objects(A, B_array, D_array, ist_top.current_D,
-                              ist_top.interval,ist_container, object_vector);
-            stop = high_resolution_clock::now();
-            time_span = duration_cast<microseconds>(stop - start);
-            total_time = time_span.count();
-            if (total_time > TIME_OUT) time_out = true;
-        }
-        return false;
-    };
-
-    bool _rpq_const_s_to_var_o(RpqAutomata &A,
-                               std::unordered_map<std::string, uint64_t> &predicates_map,
-                               std::vector<word_t> &B_array,
-                               uint64_t initial_object,
-                               std::vector<std::pair<uint64_t, uint64_t>> &solutions,
-                               bool const_to_var,
-                               high_resolution_clock::time_point start) {
-
-        high_resolution_clock::time_point stop;
-        double total_time = 0.0;
-        duration<double> time_span;
-
-        word_t current_D;  // palabra de maquina D, con los estados activos
-        initializable_array<word_t> D_array(4 * (max_O + 1), 0);
-
-        Container ist_container; //contains intervals with NFA states
-        current_D = (word_t) A.getFinalStates();
-        ist_container.push(interval_state_type{bwt_interval(L_P.get_C(initial_object),
-                                                            L_P.get_C(initial_object + 1) - 1), current_D});
-        if (A.atFinal(current_D, BWD)) {
-            solutions.emplace_back(initial_object, initial_object);
-            markD(initial_object, L_S.max_level(), D_array, current_D);
-        }
-
-        while (!ist_container.empty()) {
-            auto ist_top = first_element(ist_container);
-            ist_container.pop();
-            next_step_const_to_var(A, B_array, D_array, ist_top.current_D, ist_top.interval,
-                                initial_object, ist_container, solutions, const_to_var);
-
-            stop = high_resolution_clock::now();
-            time_span = duration_cast<microseconds>(stop - start);
-            total_time = time_span.count();
-            if (total_time > TIME_OUT) {
-                return true;
-            }
-        }
-        return false;
-    };
-
-    bool _rpq_const_s_to_const_o(RpqAutomata &A,
-                               std::unordered_map<std::string, uint64_t> &predicates_map,
-                               std::vector<word_t> &B_array,
-                               uint64_t const_1,
-                               uint64_t const_2,
-                               std::vector<std::pair<uint64_t, uint64_t>> &solutions,
-                               bool const1_is_subj,
-                               high_resolution_clock::time_point start) {
-
-        high_resolution_clock::time_point stop;
-        double total_time = 0.0;
-        duration<double> time_span;
-
-        word_t current_D;  // palabra de maquina D, con los estados activos
-        initializable_array<word_t> D_array(4 * (max_O + 1), 0);
-
-        Container ist_container; //contains intervals with NFA states
-        current_D = (word_t) A.getFinalStates();
-        ist_container.push(interval_state_type{bwt_interval(L_P.get_C(const_1),
-                                                            L_P.get_C(const_1 + 1) - 1), current_D});
-        if (const_1 == const_2 && A.atFinal(current_D, BWD)) {
-            solutions.emplace_back(const_1, const_1);
-            return false;
-        }
-
-        bool found = false;
-        while (!ist_container.empty()) {
-            auto ist_top = first_element(ist_container);
-            ist_container.pop();
-            found = next_step_const_to_const(A, B_array, D_array, ist_top.current_D, ist_top.interval,
-                                        const_1, const_2, ist_container);
-            stop = high_resolution_clock::now();
-            time_span = duration_cast<microseconds>(stop - start);
-            total_time = time_span.count();
-            if (total_time > TIME_OUT) {
-                return true;
-            }
-            if(found){
-                if(const1_is_subj){
-                    solutions.emplace_back(const_1, const_2);
-                }else{
-                    solutions.emplace_back(const_2, const_1);
-                }
-                return false;
-            }
-        }
-        return false;
-    };
 
 public:
 
@@ -1045,7 +944,7 @@ public:
         duration<double> time_span;
         start = high_resolution_clock::now();
 
-        _rpq_const_s_to_var_o(A, predicates_map, B_array, initial_object, output_subjects, true, start);
+        reach_from(A, B_array, initial_object, output_subjects, true, start);
 
         for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++) {
             L_P.unmark<word_t>(it->first, B_array);
@@ -1067,7 +966,7 @@ public:
         for (auto it = m.begin(); it != m.end(); it++)
             L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
 
-        _rpq_const_s_to_const_o(A, predicates_map, B_array, subject, object, output, true,
+        reaches(A, B_array, subject, object, output, true,
                                 high_resolution_clock::now());
 
         for (auto it = m.begin(); it != m.end(); it++)
@@ -1122,7 +1021,7 @@ public:
         duration<double> time_span;
         start = high_resolution_clock::now();
 
-        _rpq_const_s_to_var_o(A, predicates_map, B_array, initial_object, output_subjects, false, start);
+        reach_from(A, B_array, initial_object, output_subjects, false, start);
 
         for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++) {
             L_P.unmark<word_t>(it->first, B_array);
@@ -1174,7 +1073,7 @@ public:
         duration<double> time_span;
         start = high_resolution_clock::now();
 
-        bool all = rpq_var_to_var_obtain_o(A, object_vector_1, B_array, start);
+        bool all = objects_reached(A, object_vector_1, B_array, start);
 
         for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++)
             L_P.unmark<word_t>(it->first, B_array);
@@ -1196,11 +1095,11 @@ public:
         if(all){
             uint64_t sigma = (max_O > max_S) ? max_O : max_S;
             for (i = 1; !time_out && i < sigma; i++)
-                time_out = _rpq_const_s_to_var_o(A2, predicates_map, B_array, i,
+                time_out = reach_from(A2, B_array, i,
                                                  output_subjects, true, start);
         }else{
             for (i = 0; !time_out && i < object_vector_1.size(); i++)
-                time_out = _rpq_const_s_to_var_o(A2, predicates_map, B_array, object_vector_1[i],
+                time_out = reach_from(A2, B_array, object_vector_1[i],
                                                  output_subjects, true, start);
         }
 
@@ -1262,7 +1161,7 @@ public:
 
         std::vector<uint64_t> object_vector_2;
 
-        bool all = rpq_var_to_var_obtain_o(A2, object_vector_2, B_array, start);
+        bool all = objects_reached(A2, object_vector_2, B_array, start);
 
         for (std::unordered_map<uint64_t, uint64_t>::iterator it = m.begin(); it != m.end(); it++)
             L_P.unmark<word_t>(it->first, B_array);
@@ -1276,11 +1175,11 @@ public:
         if(all){
             uint64_t sigma = (max_O > max_S) ? max_O : max_S;
             for (i = 1; !time_out && i < sigma; i++)
-                time_out = _rpq_const_s_to_var_o(A, predicates_map, B_array, i,
+                time_out = reach_from(A, B_array, i,
                                                  output_subjects, false, start);
         }else{
             for (i = 0; !time_out && i < object_vector_2.size(); i++)
-                time_out = _rpq_const_s_to_var_o(A, predicates_map, B_array, object_vector_2[i],
+                time_out = reach_from(A, B_array, object_vector_2[i],
                                                  output_subjects, false, start);
         }
 
@@ -1327,10 +1226,10 @@ public:
                 for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
                     //Starting with the left part
                     const auto &e = elements[i];
-                    time_out = _rpq_const_s_to_var_o(A_l, predicates_map, B_array_l, e, output_1,
+                    time_out = reach_from(A_l, B_array_l, e, output_1,
                                                      const_to_var_l, start);
                     if (output_1.empty()) continue; //There is no solution
-                    time_out = _rpq_const_s_to_var_o(A_r, predicates_map, B_array_r,
+                    time_out = reach_from(A_r, B_array_r,
                                                      e,output_2, const_to_var_r, start);
                     auto stop = high_resolution_clock::now();
                     auto total_time = duration_cast<seconds>(stop - start).count();
@@ -1355,10 +1254,10 @@ public:
                     //Starting with the left part
                     const auto &e = elements[i];
                     //Starting with the right part
-                    time_out = _rpq_const_s_to_var_o(A_r, predicates_map, B_array_r, e, output_1,
+                    time_out = reach_from(A_r, B_array_r, e, output_1,
                                                      const_to_var_r, start);
                     if (output_1.empty()) continue; //There is no solution
-                    time_out = _rpq_const_s_to_var_o(A_l, predicates_map, B_array_l,
+                    time_out = reach_from(A_l, B_array_l,
                                                      e, output_2, const_to_var_l, start);
                     auto stop = high_resolution_clock::now();
                     auto total_time = duration_cast<seconds>(stop - start).count();
@@ -1402,7 +1301,7 @@ public:
             //Check the solutions from RPQ2
             bool time_out = false;
             for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
-                time_out = _rpq_const_s_to_var_o(A_r, predicates_map, B_array_r, elements[i],
+                time_out = reach_from(A_r, B_array_r, elements[i],
                                                  solution, true, start);
             }
             //RPQ2: Unmark the NFA states
@@ -1424,7 +1323,7 @@ public:
             //Check the solutions from RPQ1
             bool time_out = false;
             for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
-                time_out = _rpq_const_s_to_var_o(A_l, predicates_map, B_array_l, elements[i],
+                time_out = reach_from(A_l, B_array_l, elements[i],
                                                  solution, false, start);
             }
             //RPQ1: Unmark the NFA states
