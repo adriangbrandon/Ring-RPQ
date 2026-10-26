@@ -73,8 +73,7 @@ namespace rpq_wavelet {
         B[pos] |= B_c;
     }
 
-    // Clears the ancestors of leaf c in B. As in the original implementation
-    // the leaf itself is left as it is (B10): the stale bits only cost time.
+    // Clears leaf c and its ancestors in B.
     template<class t_wt, class word_t>
     void unmark(const t_wt &wt, uint64_t c, std::vector<word_t> &B) {
         uint64_t mask = 1ULL << (wt.max_level - 1);
@@ -84,6 +83,7 @@ namespace rpq_wavelet {
             pos = (c & mask) ? 2 * pos + 1 : 2 * pos;
             mask >>= 1;
         }
+        B[pos] = 0;  // the leaf too (B10): stale bits made later queries explore useless predicates
     }
 
     // Part 1 (Section 4.1): the distinct predicates p in wt[lb..rb] that lead
