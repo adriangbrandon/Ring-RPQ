@@ -53,6 +53,17 @@ def run_once(build_dir, variant, dat, queries):
     return res
 
 
+def medians(runs):
+    results = {}
+    for q in runs[0]:
+        counts = {r[q][0] for r in runs if q in r}
+        if len(counts) != 1:
+            print(f'warning: q{q} returns different counts across runs: {counts}', file=sys.stderr)
+        results[q] = {'count': runs[0][q][0],
+                      'ns': int(statistics.median(r[q][1] for r in runs if q in r))}
+    return results
+
+
 def geomean(values):
     return math.exp(sum(math.log(v) for v in values) / len(values)) if values else float('nan')
 
@@ -63,22 +74,27 @@ def summarize(results):
 
 
 def compare(baseline, current, tolerance):
+    """Time ratios are computed on the queries whose result count did not change:
+    a query whose results changed (e.g. a bug fix) does different work."""
     ok = True
-    diff_counts = [q for q in baseline if q in current and baseline[q]['count'] != current[q]['count']]
-    if diff_counts:
+    common = [q for q in baseline if q in current]
+    changed = [q for q in common if baseline[q]['count'] != current[q]['count']]
+    same = [q for q in common if baseline[q]['count'] == current[q]['count']]
+    if changed:
         ok = False
-        print(f'result counts differ in {len(diff_counts)} queries, e.g. {diff_counts[:10]}')
-    ratios = [current[q]['ns'] / baseline[q]['ns'] for q in baseline
-              if q in current and baseline[q]['ns'] >= MIN_NS]
-    total_b = sum(baseline[q]['ns'] for q in baseline if q in current)
-    total_c = sum(current[q]['ns'] for q in baseline if q in current)
-    total_ratio = total_c / total_b
+        t_b = sum(baseline[q]['ns'] for q in changed) / 1e9
+        t_c = sum(current[q]['ns'] for q in changed) / 1e9
+        print(f'result counts differ in {len(changed)} queries ({t_b:.2f} s -> {t_c:.2f} s), '
+              f'e.g. {changed[:10]}')
+    ratios = [current[q]['ns'] / baseline[q]['ns'] for q in same if baseline[q]['ns'] >= MIN_NS]
+    total_ratio = sum(current[q]['ns'] for q in same) / sum(baseline[q]['ns'] for q in same)
     gm = geomean(ratios)
-    print(f'total time ratio (new/baseline): {total_ratio:.3f}')
-    print(f'geometric mean of per-query ratios ({len(ratios)} queries >= {MIN_NS / 1e6:g} ms): {gm:.3f}')
-    worst = sorted(((current[q]['ns'] / baseline[q]['ns'], q) for q in baseline
-                    if q in current and baseline[q]['ns'] >= MIN_NS), reverse=True)[:5]
-    print('slowest relative queries: ' + ', '.join(f'q{q} x{r:.2f}' for r, q in worst))
+    print(f'queries with the same results: {len(same)}')
+    print(f'  total time ratio (new/baseline): {total_ratio:.3f}')
+    print(f'  geometric mean of per-query ratios ({len(ratios)} queries >= {MIN_NS / 1e6:g} ms): {gm:.3f}')
+    worst = sorted(((current[q]['ns'] / baseline[q]['ns'], q) for q in same
+                    if baseline[q]['ns'] >= MIN_NS), reverse=True)[:5]
+    print('  slowest relative queries: ' + ', '.join(f'q{q} x{r:.2f}' for r, q in worst))
     if total_ratio > 1 + tolerance or gm > 1 + tolerance:
         print(f'SLOWER than baseline beyond tolerance ({tolerance:.0%})')
         ok = False
@@ -96,6 +112,10 @@ def main():
     ap.add_argument('--work', help='where to keep the index (default: temporary directory)')
     ap.add_argument('--out', help='write the results as JSON')
     ap.add_argument('--compare', help='baseline JSON to compare against')
+    ap.add_argument('--against-build',
+                    help='build directory of a reference version: both versions are run '
+                         'interleaved under the same conditions (recommended on laptops, '
+                         'where power management changes absolute times)')
     ap.add_argument('--tolerance', type=float, default=0.03)
     args = ap.parse_args()
 
@@ -104,24 +124,25 @@ def main():
     dat = build_index(build_dir, args.data, args.variant, os.path.join(work, args.variant))
     queries = args.queries or os.path.join(args.data, 'queries.tsv')
 
-    runs = []
+    ref_build = os.path.abspath(args.against_build) if args.against_build else None
+    ref_dat = build_index(ref_build, args.data, args.variant,
+                          os.path.join(work, 'reference-' + args.variant)) if ref_build else None
+    runs, ref_runs = [], []
     for i in range(args.reps):
         runs.append(run_once(build_dir, args.variant, dat, queries))
+        if ref_build:
+            ref_runs.append(run_once(ref_build, args.variant, ref_dat, queries))
         print(f'run {i + 1}/{args.reps}: {sum(t for _, t in runs[-1].values()) / 1e9:.2f} s',
               file=sys.stderr)
-    results = {}
-    for q in runs[0]:
-        counts = {r[q][0] for r in runs if q in r}
-        if len(counts) != 1:
-            print(f'warning: q{q} returns different counts across runs: {counts}', file=sys.stderr)
-        results[q] = {'count': runs[0][q][0],
-                      'ns': int(statistics.median(r[q][1] for r in runs if q in r))}
+    results = medians(runs)
 
     total, median = summarize(results)
     print(f'{len(results)} queries, total {total:.2f} s, median {median:.3f} ms')
     if args.out:
         with open(args.out, 'w') as f:
             json.dump({'variant': args.variant, 'reps': args.reps, 'queries': results}, f, indent=0)
+    if ref_build:
+        sys.exit(0 if compare(medians(ref_runs), results, args.tolerance) else 1)
     if args.compare:
         with open(args.compare) as f:
             baseline = json.load(f)['queries']

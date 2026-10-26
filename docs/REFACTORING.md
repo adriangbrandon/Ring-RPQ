@@ -18,7 +18,7 @@ Rules for every step:
 | Phase | Content | Status |
 |---|---|---|
 | 0 | Safety net (oracle, golden files, benchmark) and build system | done |
-| 1 | Fix the bugs listed below; remove dead code | pending |
+| 1 | Fix the bugs listed below; remove dead code | done (B10 deferred to phase 5) |
 | 2 | Merge `ring_rpq_basic`/`ring_rpq_split`; one generic traversal engine | pending |
 | 3 | Move query parsing and planning out of the index and the drivers | pending |
 | 4 | Move the RPQ primitives out of the SDSL fork | pending |
@@ -37,6 +37,21 @@ Rules for every step:
   in the sources; the golden files therefore describe the original behaviour.
 - `tests/`: oracle, dataset generator, regression suite, benchmark (see
   `tests/README.md`).
+
+## Phase 1
+
+All bugs below are fixed, one commit each, except B10 (deferred: its
+effect on performance must be measured first). B13 and B14 were found
+during the phase. Both variants now agree with the oracle on every query
+of the suite. Dead code removed: about 3,400 lines (unused overloads with
+a result bound, unused helpers and heuristics, commented-out code, unused
+files). Timing, interleaved against `phase0-baseline` on the queries
+whose results did not change: basic x0.999, split x1.016 (tolerance 3 %).
+
+Follow-ups noted for later phases: choose the word size of the NFA state
+sets per query (phase 2, see B7); the hash of pairs used to remove
+duplicates is a plain XOR, so (a,b)/(b,a) collide and (a,a) hashes to 0
+(phase 5).
 
 ## Bugs found
 
@@ -58,8 +73,10 @@ Found by reading the code, still to be confirmed with a dedicated test:
 | B7 | `word_t` is `uint16_t` but the automaton uses 64-bit masks: `(word_t) A.next(...)` silently truncates expressions with more than 15 positions. | `src/query_config.hpp` |
 | B8 | With more than one slice of table T, `next()` always uses `fwdTrans[0]` / `bwdTrans[0]` instead of `[i]`. | `nfa/src/RpqAutomata.cpp:47,50` |
 | B9 | `predicates_map[x]` (`operator[]`) inserts unknown predicates with id 0 instead of failing. | `src/parse_query.cpp`, `src/ring_rpq_*.hpp` |
-| B10 | `unmark` in the SDSL fork does not clear the leaf, leaving stale bits in B for the next query (extra work, the results stay correct). | SDSL fork, `wm_int.hpp` |
+| B10 (deferred) | `unmark` in the SDSL fork does not clear the leaf, leaving stale bits in B for the next query (extra work, the results stay correct). Deferred to phase 5: the fix must be measured first. | SDSL fork, `wm_int.hpp` |
 | B11 | `while (!fp_C.eof())` reads the last value of C twice. | `src/bwt-C-nose.hpp:123` |
+| B13 | Predicate IRIs were used as regular expressions when building the NFA pattern (`.` matched any character). | `nfa/src/RpqAutomata.cpp` |
+| B14 | The planner treated variable-to-variable concatenations of 4 or more predicates as disjunctions (`is_or` not cleared by `/`). | `src/query_input.hpp` |
 | B12 | Memory from `new Tree*[m]` is released with `free()` (undefined behaviour); the NFA code mixes `malloc`/`new` throughout. | `nfa/src/RpqAutomata.cpp:62-67` |
 
 ## Baseline

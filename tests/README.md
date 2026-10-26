@@ -60,6 +60,17 @@ Apple M1 Pro (about 16 s and 8.5 s per run; run-to-run noise is about 1 %).
 `--compare` fails if the counts change or if the total time or the geometric
 mean of the per-query ratios grows more than 3 %.
 
-Absolute times depend on the machine: on another machine, first record a
-baseline (`--out`) from the commit tagged `phase0-baseline`. The same script
+Absolute times depend on the machine and, on a laptop, on power management
+(battery level, low power mode). The reliable check is to run a reference
+build interleaved with the current one under the same conditions:
+
+```bash
+git worktree add /tmp/ring-p0 phase0-baseline
+cmake -S /tmp/ring-p0 -B /tmp/ring-p0/build && cmake --build /tmp/ring-p0/build
+python3 tests/benchmark.py --build-dir build --against-build /tmp/ring-p0/build \
+    --data /tmp/ring-data/bench --variant basic
+```
+
+Time ratios only use the queries whose result count did not change (a bug
+fix changes the work done); the others are listed separately. The same script
 works with the Wikidata and YAGO2s datasets from Zenodo.
