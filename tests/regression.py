@@ -121,6 +121,9 @@ def main():
                     help='fail when the engine disagrees with the oracle')
     ap.add_argument('--details', action='store_true',
                     help='explain every disagreement with the oracle')
+    ap.add_argument('--changes', action='store_true',
+                    help='for every query that differs from the golden files, tell '
+                         'whether it now agrees with the oracle')
     ap.add_argument('--datasets', nargs='*', help='subset of datasets to run')
     args = ap.parse_args()
 
@@ -159,6 +162,13 @@ def main():
                     changed.append('(number of lines)')
                 status = 'ok' if not changed else f'FAIL in queries {", ".join(changed[:20])}'
                 golden_failures += bool(changed)
+                if args.changes and changed:
+                    fixed = [q for q in changed if q.isdigit()
+                             and summary[int(q) - 1].split()[1:] == oracle[int(q) - 1].split()[1:]
+                             and len(sols.get(int(q), ())) == len(set(sols.get(int(q), ())))]
+                    still = [q for q in changed if q not in fixed]
+                    status += (f'\n    changed and now correct: {", ".join(fixed) or "-"}'
+                               f'\n    changed and still wrong: {", ".join(still) or "-"}')
 
             # The oracle digest is computed on sets, so compare on unique pairs.
             unique = summary_lines({q: set(v) for q, v in sols.items()}, n)
