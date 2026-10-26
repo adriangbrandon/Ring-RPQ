@@ -1,5 +1,5 @@
 #include <iostream>
-#include "ring_rpq_basic.hpp"
+#include "ring_rpq.hpp"
 #include "query_input.hpp"
 
 using namespace std;
@@ -12,7 +12,7 @@ int main(int argc, char **argv) {
         exit(1);
     }
 
-    ring_rpq_basic_bfs graph;
+    ring_rpq_bfs graph;
     graph.load(string(argv[1]));
     cout << "  Index loaded " << (float) graph.size() / (graph.n_triples() / 2) << " bytes per triple" << endl;
 

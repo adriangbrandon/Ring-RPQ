@@ -1,5 +1,5 @@
 #include <iostream>
-#include "ring_rpq_split.hpp"
+#include "ring_rpq.hpp"
 #include "query_input.hpp"
 
 using namespace std;
@@ -14,6 +14,10 @@ int main(int argc, char **argv) {
 
     ring_rpq_bfs graph;
     graph.load(string(argv[1]));
+    if (!graph.has_split_support()) {
+        cerr << "  The index has no support for splitting RPQs: build it with build-index-split" << endl;
+        exit(1);
+    }
     cout << "  Index loaded " << (float) graph.size() / (graph.n_triples() / 2) << " bytes per triple" << endl;
 
     const dictionary_type map_SO = load_dictionary(string(argv[1]) + ".SO");

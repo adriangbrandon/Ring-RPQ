@@ -1,5 +1,5 @@
 /*
- * triple_bwt_rpq.hpp
+ * ring_rpq.hpp
  * Copyright (C) 2021 Diego Arroyuelo
  * 
  * This is free software: you can redistribute it and/or modify it
@@ -16,8 +16,8 @@
  * with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 
-#ifndef RING_RPQ_SPLIT
-#define RING_RPQ_SPLIT
+#ifndef RING_RPQ_HPP
+#define RING_RPQ_HPP
 
 #include <cstdint>
 #include <chrono>
@@ -52,10 +52,13 @@ typedef struct {
 } element_solution_type;
 
 template<class Container = std::stack<interval_state_type>>
-class ring_rpq_split {
+class ring_rpq {
     bwt_nose L_S;
-    bwt_type wt_pred_s;
     bwt L_P;
+    // Predecessor of each position of L_S with the same symbol, used to count
+    // distinct values for the RPQ-splitting heuristic (Section 5.2). Optional.
+    bwt_type wt_pred_s;
+    bool split_support = false;
 
     uint64_t real_max_P;
 
@@ -68,11 +71,11 @@ class ring_rpq_split {
 
 public:
 
-    ring_rpq_split() { ; }
+    ring_rpq() { ; }
 
-    // Assumes the triples have been stored in a vector<spo_triple>
-
-   ring_rpq_split(vector<spo_triple>& D, bool verbose = true)
+    // Builds the index from the triples in D (which is modified). With
+    // split_support it also builds what splitting RPQs needs (Section 5.2).
+    ring_rpq(vector<spo_triple>& D, bool with_split_support, bool verbose = true)
     {
         uint64_t i, pos_c;
         vector<spo_triple>::iterator it, triple_begin, triple_end;
@@ -228,26 +231,30 @@ public:
             if (verbose) cout << "... [done]" << endl;
             if (verbose) cout << "  > Building bwts" << flush;
             int_vector<> new_S(n+1);
-            int_vector<> pred_S(n+1);
-            std::unordered_map<uint64_t, uint64_t> hash_table;
             new_S[0] = 0;
-            pred_S[0] = 0;
-            for (i=1; i<=n; i++){
+            for (i=1; i<=n; i++)
                 new_S[i] = std::get<0>(D[i-1]);
-                auto ht_it = hash_table.find(new_S[i]);
-                if(ht_it == hash_table.end()){
-                    pred_S[i] = 0;
-                    hash_table.insert({new_S[i], i});
-                }else {
-                    pred_S[i] = ht_it->second;
-                    ht_it->second = i;
+            if (with_split_support) {
+                // pred_S[i]: previous position of L_S with the same symbol (0 if none)
+                int_vector<> pred_S(n+1);
+                std::unordered_map<uint64_t, uint64_t> hash_table;
+                pred_S[0] = 0;
+                for (i=1; i<=n; i++){
+                    auto ht_it = hash_table.find(new_S[i]);
+                    if(ht_it == hash_table.end()){
+                        pred_S[i] = 0;
+                        hash_table.insert({new_S[i], i});
+                    }else {
+                        pred_S[i] = ht_it->second;
+                        ht_it->second = i;
+                    }
                 }
+                util::bit_compress(pred_S);
+                construct_im(wt_pred_s, pred_S);
+                split_support = true;
             }
-
             util::bit_compress(new_S);
-            util::bit_compress(pred_S);
             L_S = bwt_nose(new_S, new_C_S);
-            construct_im(wt_pred_s, pred_S);
             if (verbose) cout << "... [done]" << endl;
         }
 
@@ -257,7 +264,7 @@ public:
     // Size of the index in bytes
     uint64_t size() {
 
-        return L_S.size() + L_P.size() + sdsl::size_in_bytes(wt_pred_s);
+        return L_S.size() + L_P.size() + (split_support ? sdsl::size_in_bytes(wt_pred_s) : 0);
     }
 
     uint64_t n_triples() {
@@ -271,7 +278,7 @@ public:
     void save(string filename) {
         L_S.save(filename + ".bwts");
         L_P.save(filename + ".bwtp");
-        sdsl::store_to_file(wt_pred_s, filename+".wt_pred_s");
+        if (split_support) sdsl::store_to_file(wt_pred_s, filename + ".wt_pred_s");
 
         std::ofstream ofs(filename + ".nTriples");
         ofs << nTriples << endl;
@@ -284,7 +291,8 @@ public:
     void load(string filename) {
         L_S.load(filename + ".bwts");
         L_P.load(filename + ".bwtp");
-        sdsl::load_from_file(wt_pred_s, filename+".wt_pred_s");
+        split_support = std::ifstream(filename + ".wt_pred_s").good();
+        if (split_support) sdsl::load_from_file(wt_pred_s, filename + ".wt_pred_s");
         std::ifstream ifs(filename + ".nTriples");
         ifs >> nTriples;
         ifs >> real_max_P;
@@ -292,6 +300,10 @@ public:
         ifs >> max_P;
         ifs >> max_O;
     };
+
+    bool has_split_support() const {
+        return split_support;
+    }
 
     uint64_t pred_selectivity(uint64_t pred_id) {
         return L_S.get_C(pred_id + 1) - L_S.get_C(pred_id);
@@ -498,7 +510,7 @@ private:
 
         }
 
-        std::cout << "weight: " << sel_info.weight << std::endl;
+        std::cerr << "weight: " << sel_info.weight << std::endl;
 
         //Computing the elements and splitting the RPQ
         first_left = sel_min.first_left;
@@ -1280,180 +1292,6 @@ public:
     void _rpq_var_to_var_splits_done(const std::string &rpq_l,const std::string &rpq_r,
                                      const std::vector<uint64_t> &elements,
                                      unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
-                                     std::vector<word_t> &B_array, bool first_left,
-                                     std::vector<std::pair<uint64_t, uint64_t>> &solution,
-                                     uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators,
-                                     bool is_a_path, high_resolution_clock::time_point start ){
-
-        if (!rpq_l.empty() && !rpq_r.empty()) {
-
-            //3.Solve RPQ1 and RPQ2 by using the selected ranges of objects (RPQ1 and RPQ2 exist)
-            std::vector<std::pair<uint64_t, uint64_t>> output_1, output_2;
-            int64_t p = 0;
-            int64_t p_rev = rpq_r.size() - 1;
-            std::string q_r = parse_reverse(rpq_r, p_rev, predicates_map, real_max_P);
-            std::string q_l = parse(rpq_l, p, predicates_map, real_max_P);
-
-            std::vector<element_solution_type> partial_solutions;
-            if(first_left){
-                RpqAutomata A_1 = RpqAutomata(q_l, predicates_map);
-                RpqAutomata A_2 = RpqAutomata(q_r, predicates_map);
-                bool const_to_var1 = false;
-                bool const_to_var2 = true;
-                //RPQ1: var_s_to_const_o
-                //RPQ1: Mark the NFA states that are reachable
-                std::unordered_map<uint64_t, uint64_t> m = A_1.getB();
-                for (auto it = m.begin(); it != m.end(); it++) {
-                    L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
-                }
-                bool time_out = false;
-                for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
-                    time_out = _rpq_const_s_to_var_o(A_1, predicates_map, B_array, elements[i], output_1,
-                                                     const_to_var1, start);
-                    if (output_1.empty()) continue; //There is no solution
-                    partial_solutions.push_back({elements[i], output_1});
-                    output_1.clear();
-                }
-                //RPQ1: Unmark the NFA states
-                for (auto it = m.begin(); it != m.end(); it++) {
-                    L_P.unmark<word_t>(it->first, B_array);
-                }
-
-                //RPQ2: const_s_to_var_o
-                //RPQ2: Mark the NFA states that are reachable
-                m = A_2.getB();
-                for (auto it = m.begin(); it != m.end(); it++) {
-                    L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
-                }
-                //Check the solutions from RPQ1
-                std::unordered_set<std::pair<uint64_t, uint64_t>> sol_set;
-                for (uint64_t i = 0; !time_out && i < partial_solutions.size(); ++i) {
-                    time_out = _rpq_const_s_to_var_o(A_2, predicates_map, B_array,
-                                                     partial_solutions[i].element,
-                                                     output_2, const_to_var2, start);
-                    if (output_2.empty()) continue; //There is no solution
-                    //Adding results to solution
-                    for (const auto &o_l : partial_solutions[i].solutions) {
-                        for (const auto &o_r : output_2) {
-                            //Check duplicates
-                            auto it_set = sol_set.insert({o_l.first, o_r.second});
-                            if (it_set.second) {
-                                solution.emplace_back(o_l.first, o_r.second);
-                            }
-                        }
-                    }
-                    output_2.clear();
-                }
-                //RPQ2: Unmark the NFA states
-                for (auto it = m.begin(); it != m.end(); it++) {
-                    L_P.unmark<word_t>(it->first, B_array);
-                }
-            }else{
-                RpqAutomata A_1 = RpqAutomata(q_r, predicates_map);
-                RpqAutomata A_2 = RpqAutomata(q_l, predicates_map);
-                bool const_to_var1 = true;
-                bool const_to_var2 = false;
-
-                //RPQ1: var_s_to_const_o
-                //RPQ1: Mark the NFA states that are reachable
-                std::unordered_map<uint64_t, uint64_t> m = A_1.getB();
-                for (auto it = m.begin(); it != m.end(); it++) {
-                    L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
-                }
-                bool time_out = false;
-                for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
-                    time_out = _rpq_const_s_to_var_o(A_1, predicates_map, B_array, elements[i], output_1,
-                                                     const_to_var1, start);
-                    if (output_1.empty()) continue; //There is no solution
-                    partial_solutions.push_back({elements[i], output_1});
-                    output_1.clear();
-                }
-                //RPQ1: Unmark the NFA states
-                for (auto it = m.begin(); it != m.end(); it++) {
-                    L_P.unmark<word_t>(it->first, B_array);
-                }
-
-                //RPQ2: const_s_to_var_o
-                //RPQ2: Mark the NFA states that are reachable
-                m = A_2.getB();
-                for (auto it = m.begin(); it != m.end(); it++) {
-                    L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
-                }
-                //Check the solutions from RPQ1
-                std::unordered_set<std::pair<uint64_t, uint64_t>> sol_set;
-                for (uint64_t i = 0; !time_out && i < partial_solutions.size(); ++i) {
-                    time_out = _rpq_const_s_to_var_o(A_2, predicates_map, B_array,
-                                                     partial_solutions[i].element, output_2,
-                                                     const_to_var2, start);
-                    if (output_2.empty()) continue; //There is no solution
-                    //Adding results to solution
-                    for (const auto &o_r : partial_solutions[i].solutions) {
-                        for (const auto &o_l : output_2) {
-                            //Check duplicates
-                            auto it_set = sol_set.insert({o_l.first, o_r.second});
-                            if (it_set.second) {
-                                solution.emplace_back(o_l.first, o_r.second);
-                            }
-                        }
-                    }
-                    output_2.clear();
-                }
-                //RPQ2: Unmark the NFA states
-                for (auto it = m.begin(); it != m.end(); it++) {
-                    L_P.unmark<word_t>(it->first, B_array);
-                }
-            }
-
-        } else if (rpq_l.empty()) {
-            int64_t p = rpq_r.size() - 1;
-            std::string q_r = parse_reverse(rpq_r, p, predicates_map, real_max_P);
-            RpqAutomata A_r = RpqAutomata(q_r, predicates_map);
-
-            //RPQ2: Mark the NFA states
-            std::unordered_map<uint64_t, uint64_t> m = A_r.getB();
-            for (auto it = m.begin(); it != m.end(); it++) {
-                L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
-            }
-
-            //Check the solutions from RPQ2
-            bool time_out = false;
-            for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
-                time_out = _rpq_const_s_to_var_o(A_r, predicates_map, B_array, elements[i],
-                                                 solution, true, start);
-            }
-            //RPQ2: Unmark the NFA states
-            for (auto it = m.begin(); it != m.end(); it++) {
-                L_P.unmark<word_t>(it->first, B_array);
-            }
-
-        } else { //rpq_r.empty()
-            int64_t p = 0;
-            std::string q_l = parse(rpq_l, p, predicates_map, real_max_P);
-            RpqAutomata A_l = RpqAutomata(q_l, predicates_map);
-
-            //RPQ1: Mark the NFA states
-            std::unordered_map<uint64_t, uint64_t> m = A_l.getB();
-            for (auto it = m.begin(); it != m.end(); it++) {
-                L_P.mark<word_t>(it->first, B_array, (word_t) it->second);
-            }
-
-            //Check the solutions from RPQ1
-            bool time_out = false;
-            for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
-                time_out = _rpq_const_s_to_var_o(A_l, predicates_map, B_array, elements[i],
-                                                 solution, false, start);
-            }
-            //RPQ1: Unmark the NFA states
-            for (auto it = m.begin(); it != m.end(); it++) {
-                L_P.unmark<word_t>(it->first, B_array);
-            }
-
-        }
-    }
-
-    void _rpq_var_to_var_splits_done(const std::string &rpq_l,const std::string &rpq_r,
-                                     const std::vector<uint64_t> &elements,
-                                     unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
                                      std::vector<word_t> &B_array_l,
                                      std::vector<word_t> &B_array_r,
                                      bool first_left,
@@ -1595,34 +1433,6 @@ public:
             }
 
         }
-    }
-
-    void rpq_var_to_var_split(const std::string &rpq,
-                              unordered_map<std::string, uint64_t> &predicates_map,  // ToDo: esto debería ser una variable miembro de la clase
-                              std::vector<word_t> &B_array,
-                              std::vector<std::pair<uint64_t, uint64_t>> &solution,
-                              uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path){
-
-        RpqTree rpqTree(rpq, predicates_map, real_max_P);
-        auto mand_data = rpqTree.getMandatoryData();
-        if(mand_data.empty()){
-            rpq_var_to_var_so(rpq, predicates_map, B_array, solution,
-                              n_predicates, is_negated_pred, n_operators, is_a_path);
-        }else{
-            std::string rpq_l, rpq_r;
-            std::vector<uint64_t> elements;
-
-            high_resolution_clock::time_point start, stop;
-            double total_time = 0.0;
-            duration<double> time_span;
-            start = high_resolution_clock::now();
-            bool first_left;
-            std::tie(rpq_l, rpq_r) = split_rpq(rpqTree, mand_data, first_left, elements, n_predicates);
-            _rpq_var_to_var_splits_done(rpq_l, rpq_r, elements, predicates_map,
-                                        B_array, first_left, solution, n_predicates,
-                                        is_negated_pred, n_operators, is_a_path, start);
-        }
-
     }
 
     void rpq_var_to_var_split(const std::string &rpq,
@@ -1817,7 +1627,7 @@ public:
 
 };
 
-typedef ring_rpq_split<std::stack<interval_state_type>> ring_rpq_dfs;
-typedef ring_rpq_split<std::queue<interval_state_type>> ring_rpq_bfs;
+typedef ring_rpq<std::stack<interval_state_type>> ring_rpq_dfs;
+typedef ring_rpq<std::queue<interval_state_type>> ring_rpq_bfs;
 
 #endif
