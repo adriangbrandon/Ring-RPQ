@@ -89,8 +89,9 @@ pair<string, unordered_map<uint64_t, char>> rpqToStringPattern(const string &rpq
         {
             map[predicateId] = firstUnassigned;
 
-            std::regex replaceRE(str);
-            pattern = std::regex_replace(pattern, replaceRE, string(1, firstUnassigned));
+            // Literal replacement: IRIs contain regex metacharacters such as '.'
+            for (auto at = pattern.find(str); at != string::npos; at = pattern.find(str, at + 1))
+                pattern.replace(at, str.size(), string(1, firstUnassigned));
 
             ++firstUnassigned;
         }

@@ -75,6 +75,20 @@ int main() {
             }
         }
     }
+    // B13: predicate IRIs must be matched literally ('.' is not a wildcard).
+    {
+        OptDetWidth = 16;
+        const std::unordered_map<std::string, uint64_t> dotted = {{"<a.c>", 1}, {"<abc>", 2}};
+        RpqAutomata automaton("<a.c>/<abc>", dotted);
+        const uint64_t initial = 1;
+        if (automaton.next(initial, 1, FWD) != 2 || automaton.next(initial, 2, FWD) != 0 ||
+            automaton.next(2, 2, FWD) != 4) {
+            std::cerr << "FAIL literal IRIs: " << automaton.next(initial, 1, FWD) << " "
+                      << automaton.next(initial, 2, FWD) << " " << automaton.next(2, 2, FWD) << "\n";
+            failures++;
+        }
+    }
+
     std::cout << (failures ? "automaton_test: FAILED" : "automaton_test: OK") << std::endl;
     return failures ? 1 : 0;
 }
