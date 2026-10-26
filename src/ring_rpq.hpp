@@ -652,8 +652,8 @@ public:
         std::vector<uint64_t> values_x, values_y;
         std::pair<uint64_t, uint64_t> I_S;
         uint64_t c, object;
-        std::unordered_set<std::pair<uint64_t, uint64_t>> o_set;
-        std::pair<std::unordered_set<std::pair<uint64_t, uint64_t>>::iterator, bool> ret;
+        pair_set o_set;
+        std::pair<pair_set::iterator, bool> ret;
         std::vector<int64_t> pred_v;
         std::vector<bool> negated_pred_v;
         std::vector<std::pair<uint64_t, uint64_t>> I_S_v;
@@ -831,8 +831,8 @@ public:
 
             pred_open = (pred_open > real_max_P) ? pred_open - real_max_P : pred_open + real_max_P;
 
-            std::unordered_set<std::pair<uint64_t, uint64_t>> o_set;
-            std::pair<std::unordered_set<std::pair<uint64_t, uint64_t>>::iterator, bool> ret;
+            pair_set o_set;
+            std::pair<pair_set::iterator, bool> ret;
 
             auto stop = high_resolution_clock::now();
             auto total_time = duration_cast<seconds>(stop - start).count();
@@ -885,8 +885,8 @@ public:
                 pred_1 = pred_1 + ((negated_p1) ? -real_max_P : real_max_P);
                 pred_2 = pred_2 + ((negated_p2) ? real_max_P : -real_max_P); // now it becomes pred_2
 
-                std::unordered_set<std::pair<uint64_t, uint64_t>> o_set;
-                std::pair<std::unordered_set<std::pair<uint64_t, uint64_t>>::iterator, bool> ret;
+                pair_set o_set;
+                std::pair<pair_set::iterator, bool> ret;
                 auto stop = high_resolution_clock::now();
                 auto total_time = duration_cast<seconds>(stop - start).count();
                 auto time_out = (total_time > TIME_OUT);
@@ -1025,7 +1025,7 @@ private:
             return reach_from(A_r, B_array_r, e, out, true, start);
         };
         std::vector<std::pair<uint64_t, uint64_t>> output_1, output_2;  // first and second half solved
-        std::unordered_set<std::pair<uint64_t, uint64_t>> sol_set;
+        pair_set sol_set;
         for (uint64_t i = 0; !time_out && i < elements.size(); ++i) {
             const auto e = elements[i];
             time_out = first_left ? solve_left(e, output_1) : solve_right(e, output_1);
