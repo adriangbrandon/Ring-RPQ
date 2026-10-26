@@ -33,7 +33,7 @@ int main(int argc, char **argv) {
     while (std::getline(ifs_q, line)) {
         q++;
         if (line.find_first_not_of(" \t\r") == std::string::npos) continue;  // blank line
-        query_line ql = parse_query_line(line, map_SO, map_P);
+        rpq_query ql = parse_query_line(line, map_SO, map_P, graph.n_graph_predicates());
         if (!ql.valid) {
             report_skipped(q);
             continue;
@@ -46,13 +46,11 @@ int main(int argc, char **argv) {
             continue;
         }
         query_output.clear();
-        const std::string &query = ql.rpq;
         const std::string &query_type = ql.query_type;
         // Runs every possible split of variable-to-variable queries (Fig. 13, middle).
         auto start = high_resolution_clock::now();
         if (!ql.subject_is_const and !ql.object_is_const) {
-            graph.rpq_var_to_var_split_all(query, ql.pred_map, ql.n_predicates,
-                                           ql.is_negated_pred, ql.n_operators, ql.is_a_path);
+            graph.rpq_var_to_var_split_all(ql);
         }
         report_query(q, query_output, high_resolution_clock::now() - start, ofs_solutions);
     }

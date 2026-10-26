@@ -29,7 +29,7 @@ int main(int argc, char **argv) {
     while (std::getline(ifs_q, line)) {
         q++;
         if (line.find_first_not_of(" \t\r") == std::string::npos) continue;  // blank line
-        query_line ql = parse_query_line(line, map_SO, map_P);
+        rpq_query ql = parse_query_line(line, map_SO, map_P, graph.n_graph_predicates());
         if (!ql.valid) {
             report_skipped(q);
             continue;
@@ -42,46 +42,35 @@ int main(int argc, char **argv) {
             continue;
         }
         query_output.clear();
-        const std::string &query = ql.rpq;
         const std::string &query_type = ql.query_type;
         auto start = high_resolution_clock::now();
         if (!ql.subject_is_const and !ql.object_is_const) {
             if (query_type.size() == 0)
-                graph.rpq_var_to_var_so(query, ql.pred_map, query_output, ql.n_predicates,
-                                        ql.is_negated_pred, ql.n_operators, false);
+                graph.rpq_var_to_var_so(ql, query_output);
             else if (query_type == "/*")
-                graph.rpq_var_to_var_so(query, ql.pred_map, query_output, ql.n_predicates,
-                                        ql.is_negated_pred, ql.n_operators, false);
+                graph.rpq_var_to_var_so(ql, query_output);
             else if (query_type == "+" or query_type == "*")
-                graph.rpq_var_to_var_so(query, ql.pred_map, query_output, ql.n_predicates,
-                                        ql.is_negated_pred, ql.n_operators, false);
+                graph.rpq_var_to_var_so(ql, query_output);
             else if (query_type == "|")
-                graph.or_query_var_to_var(query, 2, ql.pred_map, query_output);
+                graph.or_query_var_to_var(ql, 2, query_output);
             else if (query_type == "||")
-                graph.or_query_var_to_var(query, 3, ql.pred_map, query_output);
+                graph.or_query_var_to_var(ql, 3, query_output);
             else if (ql.is_or and ql.n_predicates > 3)
-                graph.or_query_var_to_var(query, ql.n_predicates, ql.pred_map, query_output);
+                graph.or_query_var_to_var(ql, ql.n_predicates, query_output);
             else if (query_type[query_type.size() - 1] == '*' and query_type[0] != '*')
-                graph.rpq_var_to_var_so(query, ql.pred_map, query_output, ql.n_predicates,
-                                        ql.is_negated_pred, ql.n_operators, false);
+                graph.rpq_var_to_var_so(ql, query_output);
             else if (query_type[0] == '*' or query_type[0] == '+')
-                graph.rpq_var_to_var_os(query, ql.pred_map, query_output, ql.n_predicates,
-                                        ql.is_negated_pred, ql.n_operators, false);
+                graph.rpq_var_to_var_os(ql, query_output);
             else if (graph.pred_selectivity(ql.first_pred_id) <= graph.pred_selectivity(ql.last_pred_id))
-                graph.rpq_var_to_var_so(query, ql.pred_map, query_output, ql.n_predicates,
-                                        ql.is_negated_pred, ql.n_operators, ql.is_a_path);
+                graph.rpq_var_to_var_so(ql, query_output);
             else
-                graph.rpq_var_to_var_os(query, ql.pred_map, query_output, ql.n_predicates,
-                                        ql.is_negated_pred, ql.n_operators, ql.is_a_path);
+                graph.rpq_var_to_var_os(ql, query_output);
         } else if (ql.subject_is_const and ql.object_is_const) {
-            graph.rpq_const_s_to_const_o(query, ql.pred_map, ql.subject_id, ql.object_id,
-                                         query_output);
+            graph.rpq_const_s_to_const_o(ql, query_output);
         } else if (ql.subject_is_const) {
-            graph.rpq_const_s_to_var_o(query, ql.pred_map, ql.subject_id, query_output,
-                                       ql.n_predicates, ql.is_negated_pred, ql.n_operators, ql.is_a_path);
+            graph.rpq_const_s_to_var_o(ql, query_output);
         } else {
-            graph.rpq_var_s_to_const_o(query, ql.pred_map, ql.object_id, query_output,
-                                       ql.n_predicates, ql.is_negated_pred, ql.n_operators, ql.is_a_path);
+            graph.rpq_var_s_to_const_o(ql, query_output);
         }
         report_query(q, query_output, high_resolution_clock::now() - start, ofs_solutions);
     }

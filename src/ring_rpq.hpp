@@ -34,7 +34,7 @@
 #include "RpqAutomata.hpp"
 #include "RpqTree.hpp"
 #include "query_config.hpp"
-#include "parse_query.cpp"
+#include "rpq_query.hpp"
 #include "wt_helper.hpp"
 #include "selectivity.hpp"
 
@@ -284,6 +284,11 @@ public:
 
     uint64_t n_labels() {
         return max_P;
+    }
+
+    // Predicates of the graph; the inverse of predicate p is p + n_graph_predicates().
+    uint64_t n_graph_predicates() const {
+        return real_max_P;
     }
 
     void save(string filename) {
@@ -581,7 +586,7 @@ private:
     }
 
     std::pair<uint64_t, selectivity::info> pos_split_rpq(const MandatoryData &pos_pred_vec,
-                                                     unordered_map<std::string, uint64_t> &predicates_map,
+                                                     const dictionary_type &predicates_map,
                                                      uint64_t n_predicates,
                                                      selectivity::query_type q_type = selectivity::var_var){
 
@@ -618,11 +623,11 @@ private:
 
 public:
 
-    void or_query_var_to_var(const std::string &rpq, uint64_t n_or,
-                             unordered_map<std::string, uint64_t> &predicates_map,
+    // Disjunction of n_or predicates between two variables (Section 6.1).
+    void or_query_var_to_var(const rpq_query &query, uint64_t n_or,
                              std::vector<std::pair<uint64_t, uint64_t>> &output) {
-        uint64_t i, i1, pred, /*pred_1, pred_2,*/ k, start, a, max_pos;
-        bool negated_pred/*, negated_p1, negated_p2*/;
+        uint64_t i, pred, k, a, max_pos;
+        bool negated_pred;
         std::vector<uint64_t> values_x, values_y;
         std::pair<uint64_t, uint64_t> I_S;
         uint64_t c, object;
@@ -633,26 +638,19 @@ public:
         std::vector<std::pair<uint64_t, uint64_t>> I_S_v;
 
         auto start_time = high_resolution_clock::now();
-        for (i1 = k = 0; k < n_or; k++) {
-            negated_pred_v.push_back(rpq.at(i1 + 1) == '%');
-            start = i1;
-            while (rpq.at(i1) != '>') ++i1;
-            if (negated_pred_v[k])
-                pred_v.push_back(predicates_map.at("<" + rpq.substr(start + 2, i1 - start - 1)));
-            else
-                pred_v.push_back(predicates_map.at(rpq.substr(start, i1 - start + 1)));
-
+        for (k = 0; k < n_or; k++) {
+            negated_pred_v.push_back(query.predicates[k].inverse);
+            pred_v.push_back(query.predicates[k].id);
             I_S_v.push_back(std::pair<uint64_t, uint64_t>(
                     L_S.get_C(pred_v[k] + real_max_P),
                     L_S.get_C(pred_v[k] + real_max_P + 1) - 1
             ));
-            i1 += 2;
         }
 
         auto stop = high_resolution_clock::now();
         auto total_time = duration_cast<seconds>(stop - start_time).count();
         bool time_out = (total_time > TIME_OUT);
-        for (i1 = k = 0; !time_out && k < n_or; k++) {
+        for (k = 0; !time_out && k < n_or; k++) {
             for (a = 0; a < n_or and pred_v[a] == -1; ++a);
             max_pos = a;
             for (++a; a < n_or; ++a) {
@@ -776,29 +774,18 @@ public:
         }
     };
 
-    void path_query(const std::string &rpq, uint64_t object, uint64_t query_type,
-                    unordered_map<std::string, uint64_t> &predicates_map,
+    // Concatenation of two predicates p1/p2 (Section 6.1): the middle nodes
+    // are the intersection of the targets of p1 and the sources of p2.
+    void path_query(const rpq_query &query, uint64_t object, uint64_t query_type,
                     std::vector<std::pair<uint64_t, uint64_t>> &output,
                     high_resolution_clock::time_point start) {
-
+        const predicate_ref p1 = query.predicates[0], p2 = query.predicates[1];
         if (query_type == VAR_TO_CONST || query_type == CONST_TO_VAR) {
 
-            uint64_t i, pred_fixed, pred_open; //asumo que es CONST_TO_VAR
-            for (i = 0; rpq.at(i) != '>'; ++i);
-
-            bool negated_p1 = rpq.at(1) == '%';
-            bool negated_p2 = rpq.at(i + 2) == '%';
-
-            if (negated_p1) {
-                pred_fixed = real_max_P + predicates_map.at("<" + rpq.substr(2, i - 1)); //^pred_fixed
-            } else
-                pred_fixed = predicates_map.at(rpq.substr(0, i + 1)); //pred_fixed
-            if (negated_p2)
-                pred_open = predicates_map.at("<" + rpq.substr(i + 3, rpq.size() - 1)); //^(^pred_open)
-            else
-                pred_open = real_max_P + predicates_map.at(rpq.substr(i + 1, rpq.size() - 1));  //^pred_open
-
-             if(query_type == VAR_TO_CONST) std::swap(pred_fixed, pred_open);
+            uint64_t i;
+            uint64_t pred_fixed = p1.inverse ? real_max_P + p1.id : p1.id;
+            uint64_t pred_open = p2.inverse ? p2.id : real_max_P + p2.id;
+            if (query_type == VAR_TO_CONST) std::swap(pred_fixed, pred_open);
 
             std::pair<uint64_t, uint64_t>
                     Is_p1 = std::pair<uint64_t, uint64_t>(L_S.get_C(pred_open),
@@ -853,26 +840,10 @@ public:
             }
         } else {
             if (query_type == VAR_TO_VAR) {
-                // primero voy a asumir que los predicados no son negados
                 uint64_t i;
-                bool negated_p1, negated_p2;
-
-                for (i = 0; rpq.at(i) != '>'; ++i);
-
-                negated_p1 = rpq.at(1) == '%';
-                negated_p2 = rpq.at(i + 2) == '%';
-
-                uint64_t pred_1, pred_2;
-                // first, negates pred_1
-                if (negated_p1) {
-                    pred_1 = real_max_P + predicates_map.at("<" + rpq.substr(2, i - 1));
-                } else
-                    pred_1 = predicates_map.at(rpq.substr(0, i + 1));
-                // then, negates pred_2
-                if (negated_p2)
-                    pred_2 = predicates_map.at("<" + rpq.substr(i + 3, rpq.size() - 1));
-                else
-                    pred_2 = real_max_P + predicates_map.at(rpq.substr(i + 1, rpq.size() - 1));  // actually, ^pred_2
+                const bool negated_p1 = p1.inverse, negated_p2 = p2.inverse;
+                uint64_t pred_1 = negated_p1 ? real_max_P + p1.id : p1.id;
+                uint64_t pred_2 = negated_p2 ? p2.id : real_max_P + p2.id;  // actually, ^pred_2
 
                 std::pair<uint64_t, uint64_t>
                         Is_p1 = std::pair<uint64_t, uint64_t>(L_S.get_C(pred_1),
@@ -951,37 +922,31 @@ private:
     };
 
     // Automaton for traversals that start at the object end of the RPQ.
-    RpqAutomata object_side_automaton(const std::string &rpq,
-                                      unordered_map<std::string, uint64_t> &predicates_map) {
-        int64_t i = 0;
-        return RpqAutomata(parse(rpq, i, predicates_map, real_max_P), predicates_map);
+    RpqAutomata object_side_automaton(const std::string &rpq, const dictionary_type &predicates_map) {
+        return RpqAutomata(object_side_expression(rpq), predicates_map);
     }
 
     // Automaton for traversals that start at the subject end of the RPQ.
-    RpqAutomata subject_side_automaton(const std::string &rpq,
-                                       unordered_map<std::string, uint64_t> &predicates_map) {
-        int64_t i = rpq.size() - 1;
-        return RpqAutomata(parse_reverse(rpq, i, predicates_map, real_max_P), predicates_map);
+    RpqAutomata subject_side_automaton(const std::string &rpq, const dictionary_type &predicates_map) {
+        return RpqAutomata(subject_side_expression(rpq), predicates_map);
     }
 
     // A single predicate, or a concatenation of two, is solved directly with
     // backward search, without automaton (Section 6.1). Returns false if the
     // RPQ is not one of those.
-    bool solve_without_automaton(const std::string &rpq, unordered_map<std::string, uint64_t> &predicates_map,
-                                 uint64_t constant, uint64_t query_type,
-                                 uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators,
-                                 bool is_a_path, std::vector<std::pair<uint64_t, uint64_t>> &output) {
-        if (n_predicates == 1 and n_operators == 0) {
-            // The predicate is written <iri>, or <%iri> if inverse.
-            uint64_t predicate = predicates_map.at(is_negated_pred ? "<" + rpq.substr(2) : rpq);
-            if ((query_type == CONST_TO_VAR && is_negated_pred) || (query_type == VAR_TO_CONST && !is_negated_pred))
+    bool solve_without_automaton(const rpq_query &query, uint64_t constant, uint64_t query_type,
+                                 std::vector<std::pair<uint64_t, uint64_t>> &output) {
+        if (query.n_predicates == 1 and query.n_operators == 0) {
+            const predicate_ref p = query.predicates[0];
+            uint64_t predicate = p.id;
+            if ((query_type == CONST_TO_VAR && p.inverse) || (query_type == VAR_TO_CONST && !p.inverse))
                 predicate += real_max_P;
-            single_predicate_query(predicate, constant, query_type, is_negated_pred, output,
+            single_predicate_query(predicate, constant, query_type, p.inverse, output,
                                    high_resolution_clock::now());
             return true;
         }
-        if (is_a_path and n_operators == 1) {
-            path_query(rpq, constant, query_type, predicates_map, output, high_resolution_clock::now());
+        if (query.is_a_path and query.n_operators == 1) {
+            path_query(query, constant, query_type, output, high_resolution_clock::now());
             return true;
         }
         return false;
@@ -992,7 +957,7 @@ private:
     // traversal from each of them reports the answers. With objects_first
     // ("os") the first traversal uses the automaton of the object end.
     template<class word_t>
-    void var_to_var(const std::string &rpq, unordered_map<std::string, uint64_t> &predicates_map,
+    void var_to_var(const std::string &rpq, const dictionary_type &predicates_map,
                     std::vector<word_t> &B_array, std::vector<std::pair<uint64_t, uint64_t>> &output,
                     bool objects_first) {
         RpqAutomata first = objects_first ? object_side_automaton(rpq, predicates_map)
@@ -1027,7 +992,7 @@ private:
     template<class word_t>
     void solve_split(const std::string &rpq_l, const std::string &rpq_r,
                      const std::vector<uint64_t> &elements,
-                     unordered_map<std::string, uint64_t> &predicates_map,
+                     const dictionary_type &predicates_map,
                      std::vector<word_t> &B_array_l, std::vector<word_t> &B_array_r,
                      bool first_left, std::vector<std::pair<uint64_t, uint64_t>> &solution,
                      high_resolution_clock::time_point start) {
@@ -1084,7 +1049,7 @@ private:
     // solve_split with the word size of the whole RPQ.
     void solve_split_any(const std::string &rpq, const std::string &rpq_l, const std::string &rpq_r,
                          const std::vector<uint64_t> &elements,
-                         unordered_map<std::string, uint64_t> &predicates_map, bool first_left,
+                         const dictionary_type &predicates_map, bool first_left,
                          std::vector<std::pair<uint64_t, uint64_t>> &solution,
                          high_resolution_clock::time_point start) {
         with_word_type(rpq, [&](auto word) {
@@ -1096,119 +1061,94 @@ private:
 
 public:
 
-    void rpq_const_s_to_var_o(const std::string &rpq,
-                              unordered_map<std::string, uint64_t> &predicates_map,
-                              uint64_t subject,
-                              std::vector<std::pair<uint64_t, uint64_t>> &output,
-                              uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
-        if (solve_without_automaton(rpq, predicates_map, subject, CONST_TO_VAR, n_predicates,
-                                    is_negated_pred, n_operators, is_a_path, output))
-            return;
-        with_word_type(rpq, [&](auto word) {
+    // Query evaluation. The strategy for each query is chosen by the planner
+    // (src/planner.hpp); every entry point solves directly the queries with a
+    // single predicate or a concatenation of two (solve_without_automaton).
+
+    // <s> E ?y
+    void rpq_const_s_to_var_o(const rpq_query &query, std::vector<std::pair<uint64_t, uint64_t>> &output) {
+        if (solve_without_automaton(query, query.subject_id, CONST_TO_VAR, output)) return;
+        with_word_type(query.rpq, [&](auto word) {
             using word_t = decltype(word);
             auto &B = B_array<word_t>(0);
-            RpqAutomata A = subject_side_automaton(rpq, predicates_map);
+            RpqAutomata A = subject_side_automaton(query.rpq, query.pred_map);
             marked_predicates<word_t> marks(L_P, A, B);
-            reach_from(A, B, subject, output, true, high_resolution_clock::now());
+            reach_from(A, B, query.subject_id, output, true, high_resolution_clock::now());
         });
     }
 
-    // Reports (subject, object) if some path from subject to object matches the RPQ.
-    void rpq_const_s_to_const_o(const std::string &rpq,
-                                unordered_map<std::string, uint64_t> &predicates_map,
-                                uint64_t subject, uint64_t object,
-                                std::vector<std::pair<uint64_t, uint64_t>> &output) {
-        with_word_type(rpq, [&](auto word) {
+    // <s> E <o>: reports (s, o) if some path from s to o matches E.
+    void rpq_const_s_to_const_o(const rpq_query &query, std::vector<std::pair<uint64_t, uint64_t>> &output) {
+        with_word_type(query.rpq, [&](auto word) {
             using word_t = decltype(word);
             auto &B = B_array<word_t>(0);
-            RpqAutomata A = subject_side_automaton(rpq, predicates_map);
+            RpqAutomata A = subject_side_automaton(query.rpq, query.pred_map);
             marked_predicates<word_t> marks(L_P, A, B);
-            reaches(A, B, subject, object, output, true, high_resolution_clock::now());
+            reaches(A, B, query.subject_id, query.object_id, output, true, high_resolution_clock::now());
         });
     }
 
-    void rpq_var_s_to_const_o(const std::string &rpq,
-                              unordered_map<std::string, uint64_t> &predicates_map,
-                              uint64_t object,
-                              std::vector<std::pair<uint64_t, uint64_t>> &output,
-                              uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
-        if (solve_without_automaton(rpq, predicates_map, object, VAR_TO_CONST, n_predicates,
-                                    is_negated_pred, n_operators, is_a_path, output))
-            return;
-        with_word_type(rpq, [&](auto word) {
+    // ?x E <o>
+    void rpq_var_s_to_const_o(const rpq_query &query, std::vector<std::pair<uint64_t, uint64_t>> &output) {
+        if (solve_without_automaton(query, query.object_id, VAR_TO_CONST, output)) return;
+        with_word_type(query.rpq, [&](auto word) {
             using word_t = decltype(word);
             auto &B = B_array<word_t>(0);
-            RpqAutomata A = object_side_automaton(rpq, predicates_map);
+            RpqAutomata A = object_side_automaton(query.rpq, query.pred_map);
             marked_predicates<word_t> marks(L_P, A, B);
-            reach_from(A, B, object, output, false, high_resolution_clock::now());
+            reach_from(A, B, query.object_id, output, false, high_resolution_clock::now());
         });
     }
 
-    void rpq_var_to_var_os(const std::string &rpq,
-                           unordered_map<std::string, uint64_t> &predicates_map,
-                           std::vector<std::pair<uint64_t, uint64_t>> &output,
-                           uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
-        if (!solve_without_automaton(rpq, predicates_map, 0, VAR_TO_VAR, n_predicates,
-                                     is_negated_pred, n_operators, is_a_path, output))
-            with_word_type(rpq, [&](auto word) {
-                var_to_var(rpq, predicates_map, B_array<decltype(word)>(0), output, true);
-            });
+    // ?x E ?y, finding first the objects that have some answer.
+    void rpq_var_to_var_os(const rpq_query &query, std::vector<std::pair<uint64_t, uint64_t>> &output) {
+        if (solve_without_automaton(query, 0, VAR_TO_VAR, output)) return;
+        with_word_type(query.rpq, [&](auto word) {
+            var_to_var(query.rpq, query.pred_map, B_array<decltype(word)>(0), output, true);
+        });
     }
 
-    void rpq_var_to_var_so(const std::string &rpq,
-                           unordered_map<std::string, uint64_t> &predicates_map,
-                           std::vector<std::pair<uint64_t, uint64_t>> &output,
-                           uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path) {
-        if (!solve_without_automaton(rpq, predicates_map, 0, VAR_TO_VAR, n_predicates,
-                                     is_negated_pred, n_operators, is_a_path, output))
-            with_word_type(rpq, [&](auto word) {
-                var_to_var(rpq, predicates_map, B_array<decltype(word)>(0), output, false);
-            });
+    // ?x E ?y, finding first the subjects that have some answer.
+    void rpq_var_to_var_so(const rpq_query &query, std::vector<std::pair<uint64_t, uint64_t>> &output) {
+        if (solve_without_automaton(query, 0, VAR_TO_VAR, output)) return;
+        with_word_type(query.rpq, [&](auto word) {
+            var_to_var(query.rpq, query.pred_map, B_array<decltype(word)>(0), output, false);
+        });
     }
 
-    // Variable-to-variable RPQ with the splitting optimisation (Section 5.2);
-    // RPQs without mandatory positions are solved as a whole.
-    void rpq_var_to_var_split(const std::string &rpq,
-                              const std::string &query_type,
-                              const uint64_t first_pred,
-                              const uint64_t last_pred,
-                              unordered_map<std::string, uint64_t> &predicates_map,
-                              std::vector<std::pair<uint64_t, uint64_t>> &solution,
-                              uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path){
+    // ?x E ?y with the splitting optimisation (Section 5.2); RPQs without
+    // mandatory positions are solved as a whole.
+    void rpq_var_to_var_split(const rpq_query &query, std::vector<std::pair<uint64_t, uint64_t>> &solution) {
+        const std::string &query_type = query.query_type;
         paths = 0;
-        RpqTree rpqTree(rpq, predicates_map, real_max_P);
+        RpqTree rpqTree(query.rpq, query.pred_map, real_max_P);
         auto mand_data = rpqTree.getMandatoryData();
         if(mand_data.empty()){
             if (query_type[query_type.size() - 1] == '*' and query_type[0] != '*')
-                rpq_var_to_var_so(rpq, predicates_map, solution, n_predicates, is_negated_pred,
-                                  n_operators, false);
+                rpq_var_to_var_so(query, solution);
             else if (query_type[0] == '*' or query_type[0] == '+')
-                rpq_var_to_var_os(rpq, predicates_map, solution, n_predicates, is_negated_pred,
-                                  n_operators, false);
-            else if (pred_selectivity(first_pred) <= pred_selectivity(last_pred))
-                rpq_var_to_var_so(rpq, predicates_map, solution, n_predicates, is_negated_pred,
-                                  n_operators, is_a_path);
+                rpq_var_to_var_os(query, solution);
+            else if (pred_selectivity(query.first_pred_id) <= pred_selectivity(query.last_pred_id))
+                rpq_var_to_var_so(query, solution);
             else
-                rpq_var_to_var_os(rpq, predicates_map, solution, n_predicates, is_negated_pred,
-                                  n_operators, is_a_path);
+                rpq_var_to_var_os(query, solution);
         }else{
             std::string rpq_l, rpq_r;
             std::vector<uint64_t> elements;
             auto start = high_resolution_clock::now();
             bool first_left;
-            std::tie(rpq_l, rpq_r) = split_rpq(rpqTree, mand_data, first_left, elements, n_predicates);
-            with_word_type(rpq, [&](auto word) {
-                using word_t = decltype(word);
-                solve_split(rpq_l, rpq_r, elements, predicates_map, B_array<word_t>(0), B_array<word_t>(1),
-                            first_left, solution, start);
-            });
+            std::tie(rpq_l, rpq_r) = split_rpq(rpqTree, mand_data, first_left, elements, query.n_predicates);
+            solve_split_any(query.rpq, rpq_l, rpq_r, elements, query.pred_map, first_left, solution, start);
             std::cerr << "paths: " << paths << std::endl;  // traversed edges, for the experiments
         }
     }
 
-    void rpq_var_to_var_split_all(const std::string &rpq,
-                              unordered_map<std::string, uint64_t> &predicates_map,
-                              uint64_t n_predicates, bool is_negated_pred, uint64_t n_operators, bool is_a_path){
+    // Experiment of Fig. 13 (middle): solves the RPQ with every possible
+    // split and prints the time of each one.
+    void rpq_var_to_var_split_all(const rpq_query &query) {
+        const std::string &rpq = query.rpq;
+        const dictionary_type &predicates_map = query.pred_map;
+        const uint64_t n_predicates = query.n_predicates;
 
         RpqTree rpqTree(rpq, predicates_map, real_max_P);
         auto pos_pred_vec = rpqTree.getMandatoryData();
