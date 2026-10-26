@@ -1258,7 +1258,7 @@ public:
             std::vector<uint64_t> values_in_I_S;
             L_S.all_values_in_range_bounded(I_S.first, I_S.second, values_in_I_S, bound);
 
-            if (VAR_TO_CONST and !is_negated)
+            if (query_type == VAR_TO_CONST)
                 for (uint64_t i = 0; i < values_in_I_S.size(); ++i)
                     output.push_back(std::pair<uint64_t, uint64_t>(values_in_I_S[i], object));
             else
@@ -1311,7 +1311,7 @@ public:
 
             std::vector<uint64_t> values_in_I_S = L_S.all_values_in_range(I_S.first, I_S.second);
 
-            if (VAR_TO_CONST and !is_negated) {
+            if (query_type == VAR_TO_CONST) {
                 auto stop = high_resolution_clock::now();
                 auto total_time = duration_cast<seconds>(stop - start).count();
                 bool time_out = (total_time > TIME_OUT);
