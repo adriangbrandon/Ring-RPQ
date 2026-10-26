@@ -38,9 +38,6 @@
 #include "wt_helper.hpp"
 #include "selectivity.hpp"
 
-#define ELEMENTS 0
-#define RUN_QUERY 1
-
 using namespace std::chrono;
 
 typedef struct {
@@ -48,6 +45,7 @@ typedef struct {
     word_t current_D;
 } interval_state_type;
 
+// Solutions of one half of a split RPQ for one splitting node.
 typedef struct {
     uint64_t element;
     std::vector<std::pair<uint64_t, uint64_t>> solutions;
@@ -1694,7 +1692,6 @@ public:
             std::cout << "Startitng with subquery: " << (a.second.first_left ? "left" : "right") << std::endl;
         }
 
-#if RUN_QUERY
         std::string rpq_l, rpq_r;
         std::vector<uint64_t> elements;
         std::cout << "Source" << std::endl;
@@ -1816,7 +1813,6 @@ public:
             }
         }
         std::cout << "---------------------" << std::endl;
-#endif
     }
 
 };

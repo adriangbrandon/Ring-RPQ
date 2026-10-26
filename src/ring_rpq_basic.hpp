@@ -38,20 +38,12 @@
 #include "wt_helper.hpp"
 #include "selectivity.hpp"
 
-#define ELEMENTS 0
-#define RUN_QUERY 0
-
 using namespace std::chrono;
 
 typedef struct {
     bwt_interval interval;
     word_t current_D;
 } interval_state_type;
-
-typedef struct {
-    uint64_t element;
-    std::vector<std::pair<uint64_t, uint64_t>> solutions;
-} element_solution_type;
 
 template<class Container = std::stack<interval_state_type>>
 class ring_rpq {
