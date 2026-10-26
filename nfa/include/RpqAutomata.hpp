@@ -64,6 +64,13 @@ public:
     return *(_nfaData->final);
   }
 
+  /* Number of states of the automaton (positions of the expression plus the initial state)
+    */
+  inline uint64_t states() const
+  {
+    return _nfaData->m;
+  }
+
 private:
   bool _isValid;
   regularData *_nfaData;

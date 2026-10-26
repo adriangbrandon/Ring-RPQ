@@ -36,6 +36,13 @@ int main(int argc, char **argv) {
             report_skipped(q);
             continue;
         }
+        if (automaton_states(ql) > 8 * sizeof(word_t)) {
+            // The traversal stores sets of NFA states in word_t (B7).
+            cerr << "query " << q << " skipped: its automaton has " << automaton_states(ql)
+                 << " states, at most " << 8 * sizeof(word_t) << " are supported" << endl;
+            report_skipped(q);
+            continue;
+        }
         query_output.clear();
         const std::string &query = ql.rpq;
         const std::string &query_type = ql.query_type;

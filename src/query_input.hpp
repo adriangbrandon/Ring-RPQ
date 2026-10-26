@@ -12,6 +12,7 @@
 #include <unordered_map>
 #include <utility>
 #include <vector>
+#include "RpqAutomata.hpp"
 
 typedef std::unordered_map<std::string, uint64_t> dictionary_type;
 
@@ -111,6 +112,19 @@ inline query_line parse_query_line(const std::string &raw, const dictionary_type
 
     ql.valid = true;
     return ql;
+}
+
+// Number of states of the Glushkov automaton of the query. Every automaton
+// the index builds for the query (reversed, or for a part of it when it is
+// split) has at most this many states.
+inline uint64_t automaton_states(const query_line &ql) {
+    std::unordered_map<std::string, uint64_t> ids;
+    for (auto at = ql.rpq.find('<'); at != std::string::npos; at = ql.rpq.find('<', at + 1)) {
+        const std::string pred = ql.rpq.substr(at, ql.rpq.find('>', at) - at + 1);
+        ids.emplace(pred, ids.size() + 1);
+    }
+    RpqAutomata automaton(ql.rpq, ids);
+    return automaton.isValid() ? automaton.states() : 0;
 }
 
 // Writes the result line of a query and, if requested, all its solutions
