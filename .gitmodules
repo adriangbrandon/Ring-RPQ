@@ -1,3 +1,0 @@
-[submodule "external/malloc_count"]
-	path = external/malloc_count
-	url = https://gitlab.lbd.org.es/adriangbrandon/malloc_count.git

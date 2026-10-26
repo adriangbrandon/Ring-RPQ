@@ -55,7 +55,6 @@ ring_rpq_executable(benchmark-split src/benchmark-split.cpp)
 ring_rpq_executable(benchmark-paths src/benchmark-paths.cpp)
 ring_rpq_executable(sort-dict src/utilities/sort-pos.cpp)
 ring_rpq_executable(sort-dict-bfs src/utilities/sort-pos-bfs.cpp)
-ring_rpq_executable(queries-prepare src/utilities/queries-prepare.cpp)
 ring_rpq_executable(yago2s-prepare src/utilities/yago2s-prepare.cpp)
 
 # Tests: `ctest --test-dir build` (the regression suite needs Python 3).
