@@ -123,6 +123,24 @@ pair<regularData *, unordered_map<uint64_t, char>> build(const string &pattern, 
     return {regularData, map};
 }
 
+uint64_t RpqAutomata::countStates(const string &rpq, const unordered_map<string, uint64_t> &predicates)
+{
+    // Only the syntax tree: the bit masks of automata with more than 64
+    // states are not built correctly by the NFA code (heap overflow).
+    const auto pattern = rpqToStringPattern(rpq, predicates).first;
+    const int length = pattern.length();
+    Tree **pos = new Tree *[length];
+    Tree *tree = parse(pattern.c_str(), length, pos);
+    int states = 0;
+    if (tree != NULL)
+    {
+        regularLength(tree, &states);
+        freeTree(tree);
+    }
+    delete[] pos;
+    return states;
+}
+
 RpqAutomata::RpqAutomata() {
     _nfaData = NULL;
     _isValid = false;

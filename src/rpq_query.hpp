@@ -118,8 +118,7 @@ inline uint64_t automaton_states(const rpq_query &ql) {
         const std::string pred = ql.rpq.substr(at, ql.rpq.find('>', at) - at + 1);
         ids.emplace(pred, ids.size() + 1);
     }
-    RpqAutomata automaton(ql.rpq, ids);
-    return automaton.isValid() ? automaton.states() : 0;
+    return RpqAutomata::countStates(ql.rpq, ids);
 }
 
 // Expressions for the automata of an RPQ (internal form, see rpq_query::rpq).

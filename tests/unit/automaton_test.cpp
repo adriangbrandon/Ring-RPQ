@@ -104,6 +104,27 @@ int main() {
         }
     }
 
+    // countStates gives the number of states without building the automaton,
+    // whose masks are wrong beyond 64 states (heap overflow in the NFA code).
+    {
+        OptDetWidth = 16;
+        for (int n : {1, 15, 16, 40, 63}) {
+            std::string rpq;
+            for (int i = 0; i < n; i++) rpq += (i ? "/" : "") + std::string(i % 2 ? "<a>" : "<b>");
+            RpqAutomata automaton(rpq, predicates);
+            if (RpqAutomata::countStates(rpq, predicates) != automaton.states()) {
+                std::cerr << "FAIL countStates(" << n << " predicates)\n";
+                failures++;
+            }
+        }
+        std::string long_rpq;
+        for (int i = 0; i < 64; i++) long_rpq += (i ? "/" : "") + std::string("<a>");
+        if (RpqAutomata::countStates(long_rpq, predicates) != 65) {
+            std::cerr << "FAIL countStates(64 predicates) = " << RpqAutomata::countStates(long_rpq, predicates) << "\n";
+            failures++;
+        }
+    }
+
     std::cout << (failures ? "automaton_test: FAILED" : "automaton_test: OK") << std::endl;
     return failures ? 1 : 0;
 }

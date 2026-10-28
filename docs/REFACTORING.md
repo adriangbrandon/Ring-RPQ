@@ -169,6 +169,7 @@ Found by reading the code, still to be confirmed with a dedicated test:
 | B9 | `predicates_map[x]` (`operator[]`) inserts unknown predicates with id 0 instead of failing. | `src/parse_query.cpp`, `src/ring_rpq_*.hpp` |
 | B10 | `unmark` did not clear the leaf, leaving stale bits in B for the next query (extra work, the results stay correct). Fixed in phase 5 (1.5 % faster). | `src/rpq_wavelet.hpp` (was the SDSL fork) |
 | B11 | `while (!fp_C.eof())` reads the last value of C twice. | `src/bwt-C-nose.hpp:123` |
+| B16 | Automata of more than 64 states overflow a heap buffer when the NFA code builds their bit masks (`regularLoadMasks`). It went unnoticed on macOS and crashed the drivers on Linux when they built such an automaton just to count its states before rejecting the query. Fixed: `RpqAutomata::countStates` counts them from the syntax tree; such automata are never built. Found by the validation on the server, reproduced with AddressSanitizer. | `nfa/src/regular.cpp`, `src/rpq_query.hpp` |
 | B13 | Predicate IRIs were used as regular expressions when building the NFA pattern (`.` matched any character). | `nfa/src/RpqAutomata.cpp` |
 | B14 | The planner treated variable-to-variable concatenations of 4 or more predicates as disjunctions (`is_or` not cleared by `/`). | `src/query_input.hpp` |
 | B12 | Memory from `new Tree*[m]` is released with `free()` (undefined behaviour); the NFA code mixes `malloc`/`new` throughout. | `nfa/src/RpqAutomata.cpp:62-67` |
