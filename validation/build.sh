@@ -12,6 +12,9 @@
 #                      if it is not there
 #   --baseline REF     git ref of the baseline (default: phase0-baseline)
 #   --candidate REF    git ref of the candidate (default: HEAD)
+#   --timeout SECONDS  time limit per query of both versions (default: 600,
+#                      as in the code; the paper used 60 for the Wikidata
+#                      benchmark of Table 2). Use another --out per value.
 #   --jobs N           parallel compilation jobs (default: all cores)
 #   --skip-tests       do not run the test suite of the candidate
 set -euo pipefail
@@ -24,6 +27,7 @@ BASELINE_REF="phase0-baseline"
 CANDIDATE_REF="HEAD"
 JOBS="$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)"
 RUN_TESTS=1
+TIMEOUT=""
 
 while [ $# -gt 0 ]; do
     case "$1" in
@@ -33,8 +37,9 @@ while [ $# -gt 0 ]; do
         --baseline) BASELINE_REF="$2"; shift 2 ;;
         --candidate) CANDIDATE_REF="$2"; shift 2 ;;
         --jobs) JOBS="$2"; shift 2 ;;
+        --timeout) TIMEOUT="$2"; shift 2 ;;
         --skip-tests) RUN_TESTS=0; shift ;;
-        -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,23p' "$0"; exit 0 ;;
         *) echo "unknown option: $1" >&2; exit 1 ;;
     esac
 done
@@ -73,6 +78,13 @@ build_version() {
     git worktree prune
     mkdir -p "$OUT/src"
     git worktree add -q --detach "$src" "$ref"
+    if [ -n "$TIMEOUT" ]; then
+        # The same change in both versions: the limit is a compile-time constant.
+        sed -i.orig "s/^#define TIME_OUT [0-9]*/#define TIME_OUT $TIMEOUT/" "$src/src/query_config.hpp"
+        grep -q "^#define TIME_OUT $TIMEOUT\$" "$src/src/query_config.hpp" || die "$name: could not set TIME_OUT"
+        rm -f "$src/src/query_config.hpp.orig"
+        log "$name: TIME_OUT set to $TIMEOUT s"
+    fi
     log "$name: building"
     rm -rf "$bld"
     cmake -S "$src" -B "$bld" -DCMAKE_BUILD_TYPE=Release -DSDSL_ROOT="$SDSL_ROOT" > "$OUT/build-$name.log" 2>&1
@@ -98,6 +110,7 @@ fi
     echo "baseline: $BASELINE_REF $(git rev-parse "$BASELINE_REF^{commit}")"
     echo "candidate: $CANDIDATE_REF $(git rev-parse "$CANDIDATE_REF^{commit}")"
     echo "sdsl_root: $SDSL_ROOT"
+    echo "timeout_seconds: $(awk '/^#define TIME_OUT/ {print $3}' "$OUT/src/candidate/src/query_config.hpp")"
     echo "compiler: $(c++ --version 2>/dev/null | head -1)"
     echo "cmake: $(cmake --version | head -1)"
     echo "flags_baseline: $(grep -h 'CXX_FLAGS' "$OUT/build/baseline/CMakeFiles/query-index-basic.dir/flags.make" | head -1)"

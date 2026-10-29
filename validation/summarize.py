@@ -2,9 +2,10 @@
 """Helpers of validation/run.sh.
 
   summarize.py digest <solutions-file>
-      One line "query count digest" per query of a solutions file written by
-      the query drivers ("query subject object", sorted per query). The digest
-      is a SHA-256 of the sorted solutions (duplicates included).
+      One line "query count digest" per query of a solutions file (or FIFO)
+      written by the query drivers ("query subject object", sorted per query).
+      The digest is a SHA-256 of the solutions in that order (duplicates
+      included).
 
   summarize.py summary <results-dir>
       Reads the results of run.sh, writes <results-dir>/summary.json and
@@ -24,7 +25,7 @@ import statistics
 import sys
 from collections import defaultdict
 
-TIMEOUT_NS = 600 * 10**9  # TIME_OUT of the query drivers
+DEFAULT_TIMEOUT_S = 600  # TIME_OUT of the query drivers, unless build.sh --timeout
 LONG_NS = 10**6           # queries under 1 ms are dominated by per-query setup
 IRI_RE = re.compile(r'<%?[^>]*>')
 
@@ -32,25 +33,24 @@ IRI_RE = re.compile(r'<%?[^>]*>')
 # ------------------------------------------------------------------ digests
 
 def digest(path):
-    def emit(q, pairs):
-        h = hashlib.sha256()
-        for line in pairs:
-            h.update(line.encode())
-        print(f'{q} {len(pairs)} {h.hexdigest()[:16]}')
-
-    current, pairs = None, []
-    if not os.path.exists(path):
+    """Streams the solutions (a file or a FIFO; '-' is stdin) and prints
+    "query count digest" per query. The drivers write the solutions of each
+    query sorted, so they are hashed as they come: memory does not grow with
+    the number of results (queries can have hundreds of millions)."""
+    stream = sys.stdin if path == '-' else (open(path) if os.path.exists(path) else None)
+    if stream is None:
         return
-    with open(path) as f:
-        for line in f:
-            q, rest = line.split(' ', 1)
-            if q != current:
-                if current is not None:
-                    emit(current, sorted(pairs))
-                current, pairs = q, []
-            pairs.append(rest)
+    current, count, h = None, 0, None
+    for line in stream:
+        q, rest = line.split(' ', 1)
+        if q != current:
+            if current is not None:
+                print(f'{current} {count} {h.hexdigest()[:16]}')
+            current, count, h = q, 0, hashlib.sha256()
+        count += 1
+        h.update(rest.encode())
     if current is not None:
-        emit(current, sorted(pairs))
+        print(f'{current} {count} {h.hexdigest()[:16]}')
 
 
 def read_digests(path):
@@ -139,6 +139,7 @@ def summarize(res_dir):
     query_files = env.get('queries', '').split()
     summary = {'environment': env, 'build': read_kv(os.path.join(res_dir, 'build-info.txt')),
                'indexes': {}, 'benchmarks': []}
+    timeout_ns = int(summary['build'].get('timeout_seconds') or DEFAULT_TIMEOUT_S) * 10**9
 
     for t in sorted(glob.glob(os.path.join(res_dir, 'index-*-*.time'))):
         key = os.path.basename(t)[len('index-'):-len('.time')]  # <variant>-<version>
@@ -186,7 +187,7 @@ def summarize(res_dir):
 
         same = [q for q in queries if same_result(q)]
         diff = [q for q in queries if not same_result(q)]
-        timeouts = {v: [q for q in queries if med[v][q][1] >= TIMEOUT_NS * 0.999] for v in med}
+        timeouts = {v: [q for q in queries if med[v][q][1] >= timeout_ns * 0.999] for v in med}
         long_q = [q for q in same if base[q][1] >= LONG_NS]
         short_q = [q for q in same if 0 < base[q][1] < LONG_NS]
 
@@ -225,13 +226,15 @@ def summarize(res_dir):
         differences = []
         for q in diff:
             b, c = dig['baseline'].get(q, (0, '-')), dig['candidate'].get(q, (0, '-'))
+            timed_out = q in timeouts['baseline'] or q in timeouts['candidate']
             differences.append({'query': q, 'shape': shapes.get(q), 'baseline_count': b[0],
                                 'candidate_count': c[0],
                                 'kind': 'count' if b[0] != c[0] else 'pairs',
-                                'explained_by': expected_fix(variant, shapes.get(q), b[0], c[0]),
+                                # results cut by the time limit depend on the speed: not comparable
+                                'explained_by': 'timeout' if timed_out else expected_fix(variant, shapes.get(q), b[0], c[0]),
                                 'baseline_seconds': round(base[q][1] / 1e9, 4),
                                 'candidate_seconds': round(cand[q][1] / 1e9, 4),
-                                'timeout': q in timeouts['baseline'] or q in timeouts['candidate']})
+                                'timeout': timed_out})
 
         comparison['unexplained_differences'] = sum(1 for d in differences if d['explained_by'] is None)
 
@@ -262,7 +265,8 @@ def print_markdown(s):
     print(f"- triples: {env.get('triples')}, nodes: {env.get('nodes')}, predicates: {env.get('predicates')}")
     print(f"- baseline: {s['build'].get('baseline')}")
     print(f"- candidate: {s['build'].get('candidate')}")
-    print(f"- runs per version: {env.get('reps')}; host: {env.get('build_host')}\n")
+    print(f"- runs per version: {env.get('reps')}; time limit per query: "
+          f"{s['build'].get('timeout_seconds', DEFAULT_TIMEOUT_S)} s; host: {env.get('build_host')}\n")
 
     if s['indexes']:
         print('## Index construction\n')

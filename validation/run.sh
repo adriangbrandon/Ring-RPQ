@@ -17,6 +17,7 @@
 #                      construction time and memory and check the files match
 #   --keep-solutions   keep the solutions of every query (can be very large);
 #                      by default only a digest per query is kept
+#   --no-digests       do not compare the results of both versions (times only)
 #   --reuse-indexes    use the indexes built by a previous run on this dataset
 #                      (e.g. to run another query file); results are added
 #
@@ -31,6 +32,7 @@ VARIANTS="basic,split"
 REPS=3
 BUILD_BOTH=0
 KEEP_SOLUTIONS=0
+DIGESTS=1
 REUSE_INDEXES=0
 DATASET_DIR=""
 
@@ -44,7 +46,8 @@ while [ $# -gt 0 ]; do
         --build-both) BUILD_BOTH=1; shift ;;
         --keep-solutions) KEEP_SOLUTIONS=1; shift ;;
         --reuse-indexes) REUSE_INDEXES=1; shift ;;
-        -h|--help) sed -n '2,27p' "$0"; exit 0 ;;
+        --no-digests) DIGESTS=0; shift ;;
+        -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
         -*) echo "unknown option: $1" >&2; exit 1 ;;
         *) DATASET_DIR="$1"; shift ;;
     esac
@@ -188,13 +191,27 @@ for variant in "${VARIANT_LIST[@]}"; do
             if [ $((rep % 2)) = 1 ]; then order="baseline candidate"; else order="candidate baseline"; fi
             for version in $order; do
                 prefix="$RES/queries-$variant-$qname-$version-run$rep"
-                sol="$WORK/solutions-$variant-$qname-$version.txt"
                 log "$variant / $qname / $version / run $rep"
-                if [ "$rep" = 1 ]; then
-                    measured "$prefix" "$BUILD/$version/query-index-$variant" "$INDEX" "$qfile" "$sol" \
+                if [ "$rep" = 1 ] && [ "$DIGESTS" = 1 ]; then
+                    # The solutions go through a FIFO to the digest, never to disk
+                    # (a query can have hundreds of millions of results).
+                    fifo="$WORK/solutions-$variant-$qname-$version.fifo"
+                    rm -f "$fifo"; mkfifo "$fifo"
+                    if [ "$KEEP_SOLUTIONS" = 1 ]; then
+                        tee "$RES/solutions-$variant-$qname-$version.txt" < "$fifo" \
+                            | python3 -I "$REPO/validation/summarize.py" digest - > "$RES/digests-$variant-$qname-$version.txt" &
+                    else
+                        python3 -I "$REPO/validation/summarize.py" digest "$fifo" > "$RES/digests-$variant-$qname-$version.txt" &
+                    fi
+                    digest_pid=$!
+                    measured "$prefix" "$BUILD/$version/query-index-$variant" "$INDEX" "$qfile" "$fifo" \
                         > "$prefix.out" 2> "$prefix.err"
-                    python3 -I "$REPO/validation/summarize.py" digest "$sol" > "$RES/digests-$variant-$qname-$version.txt"
-                    [ "$KEEP_SOLUTIONS" = 1 ] && mv "$sol" "$RES/" || rm -f "$sol"
+                    # If the driver died before opening the FIFO, unblock the reader.
+                    unblock=""
+                    if kill -0 "$digest_pid" 2>/dev/null; then ( : > "$fifo" ) 2>/dev/null & unblock=$!; fi
+                    wait "$digest_pid" || true
+                    [ -n "$unblock" ] && kill "$unblock" 2>/dev/null || true
+                    rm -f "$fifo"
                 else
                     measured "$prefix" "$BUILD/$version/query-index-$variant" "$INDEX" "$qfile" \
                         > "$prefix.out" 2> "$prefix.err"
