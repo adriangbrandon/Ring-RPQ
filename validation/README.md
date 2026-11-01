@@ -97,6 +97,14 @@ paper reports 0.6-1.4 s per query on average on Wikidata, so 20-50 minutes
 per run and version (more if the queries with huge results dominate),
 plus the index construction (about 1 hour each).
 
+## Checking the hash of the answer sets
+
+`validation/hash_check.sh <bfs-dataset-dir> --index-from <work-dir>` compares
+the hash of the answer sets (`31a+b`) with the original code and with the
+previous refactored version on the 103 queries that use those sets and have
+at least one million answers, plus the peak memory on 3 queries that reach
+the limit. See `--help`; it writes `results-hash-check.tar.gz`.
+
 ## What to send
 
 For each dataset, `validation-out/results-<name>.tar.gz` (a few MB: times,

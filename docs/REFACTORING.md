@@ -132,7 +132,18 @@ under 1 ms (geometric mean).
 | Automaton transitions in a vector instead of `unordered_map` | 0.996 / 0.998 | 0.991 / 1.001 | - | no: noise |
 | Automaton pattern built without `std::regex` | 1.000 / 0.994 | 0.998 / 1.005 | 0.39 / 0.37 | yes |
 | Read the clock every 1024 iterations in output loops | 1.002 / 0.997 | 0.996 / 0.992 | - | no: noise (re-measure on Linux) |
-| Mixed hash of answer pairs (was XOR) | 1.001 / 0.999 | 0.991 / 0.997 | - | yes: the XOR hash is quadratic on (a,a) and on nearby ids (x500 at 40,000 pairs) |
+| Mixed hash of answer pairs (was XOR) | 1.001 / 0.999 | 0.991 / 0.997 | - | replaced: neutral here, but it slows down answer sets of hundreds of millions of pairs on Wikidata (see below) |
+
+The validation on Wikidata showed that the mixed hash was a mistake: it
+scatters clustered identifiers across the table, so RingAB got slower on
+queries with many answers (x1.21 on the 73 complex RPQs). It was replaced by
+`31a+b`, which keeps nearby pairs in nearby buckets and has none of the bad
+cases of the XOR. Insertion with clustered pairs, ns per pair (patterns A, B,
+C, D; g++ 13, the compiler of the server): `31a+b` 226, 80, 73, 254; mixed 748,
+313, 368, 277; XOR 110, 90, 216, more than 60 s in total for D. Pending
+confirmation on Wikidata: `validation/hash_check.sh`.
+
+The whole-phase figures below were measured with the mixed hash.
 
 Whole phase, against the end of phase 4: basic 0.835 / 0.833, split
 0.847 / 0.846, queries under 1 ms 0.383 / 0.374.
