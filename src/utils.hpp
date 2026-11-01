@@ -7,13 +7,14 @@
 #include <utility>
 
 // Hash of a pair of node identifiers, for the sets that remove duplicate
-// answers. Both values are mixed (a plain XOR of both made (a, b) and (b, a)
-// collide and sent every (a, a) to 0).
+// answers. Answers come with clustered identifiers, so nearby pairs must stay
+// in nearby buckets: a hash that scatters them is much slower on sets of
+// hundreds of millions of pairs (cache misses). A plain XOR keeps them close
+// but collapses (a, a), nearby identifiers and square groups of answers;
+// a smaller multiplier than 31 also collapses large square groups.
 struct pair_hash {
     std::size_t operator()(const std::pair<uint64_t, uint64_t> &v) const {
-        uint64_t h = v.first * 0x9E3779B97F4A7C15ULL;
-        h ^= v.second + 0x9E3779B97F4A7C15ULL + (h << 6) + (h >> 2);
-        return h;
+        return 31 * v.first + v.second;
     }
 };
 
