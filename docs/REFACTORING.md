@@ -140,8 +140,34 @@ queries with many answers (x1.21 on the 73 complex RPQs). It was replaced by
 `31a+b`, which keeps nearby pairs in nearby buckets and has none of the bad
 cases of the XOR. Insertion with clustered pairs, ns per pair (patterns A, B,
 C, D; g++ 13, the compiler of the server): `31a+b` 226, 80, 73, 254; mixed 748,
-313, 368, 277; XOR 110, 90, 216, more than 60 s in total for D. Pending
-confirmation on Wikidata: `validation/hash_check.sh`.
+313, 368, 277; XOR 110, 90, 216, more than 60 s in total for D.
+
+Checked on Wikidata with `validation/hash_check.sh` (RingAB, 103 queries that
+use the answer set and have at least one million answers, commit `21ca97f`).
+The results are identical to the mixed hash on all 103, and to the original on
+100; the other 3 have the same counts and differ by B5. Against the mixed hash:
+total x0.78, geometric mean x0.88 (x0.63 with more than 100 M answers). Against
+the original:
+
+| Queries | Total | Geometric mean |
+|---|---|---|
+| 50 of the 73 complex RPQs | x0.93 | x0.97 |
+| 29 disjunctions of `paths` | x1.16 | x1.14 |
+| 21 paths of two predicates of `paths` | x1.07 | x1.05 |
+| All 100 with the same results | x0.99 | x1.03 |
+
+Those ratios use, for each query, the best time of the original across this run
+and the earlier validation, because the original depends on the queries run
+before in the same process: with the reduced query file q5 takes 72 s instead
+of 11 s, q7 50 s instead of 5 s. The cause is unknown. The refactored code does
+not show it (1503 s against 1502 s on the 50 queries).
+
+Still open: the disjunctions are slower on all 29, and the mixed hash is almost
+as slow (x0.97), so the hash may not be the cause
+(`validation/disjunction_check.sh`, not run yet). Memory depends on the answers
+kept, not on the hash: 52.3 against 52.5 GiB when all the queries finish. Three
+queries that reach the limit get further and use 63 against 125 GiB. At that
+limit `31a+b` gets fewer answers than the mixed hash on two of them (one run).
 
 The whole-phase figures below were measured with the mixed hash.
 

@@ -105,6 +105,11 @@ previous refactored version on the 103 queries that use those sets and have
 at least one million answers, plus the peak memory on 3 queries that reach
 the limit. See `--help`; it writes `results-hash-check.tar.gz`.
 
+`validation/disjunction_check.sh <bfs-dataset-dir> --index-from <work-dir>` finds
+out whether the hash causes the slowdown of the 29 disjunctions: it compares XOR
+with `31a+b` on the same code (tag `phase5-xor-hash`), and the original code with
+XOR. See `--help`; it writes `results-disjunction-check.tar.gz`.
+
 ## What to send
 
 For each dataset, `validation-out/results-<name>.tar.gz` (a few MB: times,
