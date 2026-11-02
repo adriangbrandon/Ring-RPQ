@@ -172,8 +172,8 @@ about half. The other half is uniform across the queries; the loop of
 
 `pair_hash` is not `noexcept`, so libstdc++ stores the hash in every node, as it
 did in the original. With `noexcept`, 40 M synthetic pairs (g++ 13.3, arm64) use
-42.1 instead of 58.1 bytes per pair and insert at the same speed or faster. Not
-applied or measured on Wikidata yet.
+42.1 instead of 58.1 bytes per pair and insert at the same speed or faster.
+Applied; pending confirmation on Wikidata: `validation/noexcept_check.sh`.
 
 Memory depends on the answers
 kept, not on the hash: 52.3 against 52.5 GiB when all the queries finish. Three

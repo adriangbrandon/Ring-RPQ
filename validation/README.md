@@ -110,6 +110,11 @@ out whether the hash causes the slowdown of the 29 disjunctions: it compares XOR
 with `31a+b` on the same code (tag `phase5-xor-hash`), and the original code with
 XOR. See `--help`; it writes `results-disjunction-check.tar.gz`.
 
+`validation/noexcept_check.sh <bfs-dataset-dir> --index-from <work-dir>` compares
+the hash with `noexcept` with the same code without it (tag `phase5-cached-hash`):
+time on the 103 queries and peak memory on 4 queries that reach the limit. See
+`--help`; it writes `results-noexcept-check.tar.gz`.
+
 ## What to send
 
 For each dataset, `validation-out/results-<name>.tar.gz` (a few MB: times,
