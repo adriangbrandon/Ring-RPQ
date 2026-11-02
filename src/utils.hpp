@@ -14,7 +14,7 @@
 // a smaller multiplier than 31 also collapses large square groups.
 struct pair_hash {
     std::size_t operator()(const std::pair<uint64_t, uint64_t> &v) const {
-        return 31 * v.first + v.second;
+        return v.first ^ v.second;
     }
 };
 
