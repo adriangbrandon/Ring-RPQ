@@ -162,9 +162,20 @@ before in the same process: with the reduced query file q5 takes 72 s instead
 of 11 s, q7 50 s instead of 5 s. The cause is unknown. The refactored code does
 not show it (1503 s against 1502 s on the 50 queries).
 
-Still open: the disjunctions are slower on all 29, and the mixed hash is almost
-as slow (x0.97), so the hash may not be the cause
-(`validation/disjunction_check.sh`, not run yet). Memory depends on the answers
+The disjunctions are slower on all 29. `validation/disjunction_check.sh` splits
+that cost with the current code and only the hash changed (tag
+`phase5-xor-hash`): original to XOR x1.068 (1 run), XOR to `31a+b` x1.072 (3
+runs), x1.14 in all, with identical results and memory. So the hash explains
+about half. The other half is uniform across the queries; the loop of
+`or_query_var_to_var` is the same in the source, and the only different flag is
+`-std`, so code generation is suspected but not checked.
+
+`pair_hash` is not `noexcept`, so libstdc++ stores the hash in every node, as it
+did in the original. With `noexcept`, 40 M synthetic pairs (g++ 13.3, arm64) use
+42.1 instead of 58.1 bytes per pair and insert at the same speed or faster. Not
+applied or measured on Wikidata yet.
+
+Memory depends on the answers
 kept, not on the hash: 52.3 against 52.5 GiB when all the queries finish. Three
 queries that reach the limit get further and use 63 against 125 GiB. At that
 limit `31a+b` gets fewer answers than the mixed hash on two of them (one run).
