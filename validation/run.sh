@@ -20,6 +20,8 @@
 #   --no-digests       do not compare the results of both versions (times only)
 #   --reuse-indexes    use the indexes built by a previous run on this dataset
 #                      (e.g. to run another query file); results are added
+#   --candidate-only   do not run the baseline: its results must already be in
+#                      <out>/results/<name>/ (validation/final_validation.sh)
 #
 # Results: <out>/results/<name>/ (send the archive <out>/results-<name>.tar.gz)
 set -euo pipefail
@@ -34,6 +36,7 @@ BUILD_BOTH=0
 KEEP_SOLUTIONS=0
 DIGESTS=1
 REUSE_INDEXES=0
+CANDIDATE_ONLY=0
 DATASET_DIR=""
 
 while [ $# -gt 0 ]; do
@@ -46,8 +49,9 @@ while [ $# -gt 0 ]; do
         --build-both) BUILD_BOTH=1; shift ;;
         --keep-solutions) KEEP_SOLUTIONS=1; shift ;;
         --reuse-indexes) REUSE_INDEXES=1; shift ;;
+        --candidate-only) CANDIDATE_ONLY=1; shift ;;
         --no-digests) DIGESTS=0; shift ;;
-        -h|--help) sed -n '2,28p' "$0"; exit 0 ;;
+        -h|--help) sed -n '2,30p' "$0"; exit 0 ;;
         -*) echo "unknown option: $1" >&2; exit 1 ;;
         *) DATASET_DIR="$1"; shift ;;
     esac
@@ -189,6 +193,7 @@ for variant in "${VARIANT_LIST[@]}"; do
         for rep in $(seq 1 "$REPS"); do
             # Alternate which version goes first.
             if [ $((rep % 2)) = 1 ]; then order="baseline candidate"; else order="candidate baseline"; fi
+            [ "$CANDIDATE_ONLY" = 1 ] && order="candidate"
             for version in $order; do
                 prefix="$RES/queries-$variant-$qname-$version-run$rep"
                 log "$variant / $qname / $version / run $rep"
