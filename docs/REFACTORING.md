@@ -173,7 +173,15 @@ about half. The other half is uniform across the queries; the loop of
 `pair_hash` is not `noexcept`, so libstdc++ stores the hash in every node, as it
 did in the original. With `noexcept`, 40 M synthetic pairs (g++ 13.3, arm64) use
 42.1 instead of 58.1 bytes per pair and insert at the same speed or faster.
-Applied; pending confirmation on Wikidata: `validation/noexcept_check.sh`.
+
+Applied and checked on Wikidata with `validation/noexcept_check.sh` (2 runs on
+the 103 queries, same results): x0.95 against the same code without it, and no
+query more than x1.01 slower. Peak memory goes from 52.5 to 48.2 GiB when all the
+queries finish; on three of the four queries that reach the limit it drops
+10-13% with 8-9% more answers. Against the best time of the original, the 100 queries
+with identical results are x0.95 in total and x0.995 in geometric mean: the 50 of
+the 73 are x0.88 and x0.93, the 21 paths x1.03 and x1.02, and the 29 disjunctions
+x1.14 and x1.11, so `noexcept` barely helps those.
 
 Memory depends on the answers
 kept, not on the hash: 52.3 against 52.5 GiB when all the queries finish. Three
