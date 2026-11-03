@@ -115,6 +115,14 @@ the hash with `noexcept` with the same code without it (tag `phase5-cached-hash`
 time on the 103 queries and peak memory on 4 queries that reach the limit. See
 `--help`; it writes `results-noexcept-check.tar.gz`.
 
+## Repeating the validation with the final version
+
+`validation/final_validation.sh <wikidata-dir> <wikidata-bfs-dir>` runs only the
+candidate on `paths.tsv` and on the 73 complex RPQs, reusing the indexes and the
+times of the original code of `validation-out-60` and `validation-out-600`. It is
+safe to run it again after a failure: finished steps are skipped. See `--help`;
+it writes `results-final.tar.gz`.
+
 ## What to send
 
 For each dataset, `validation-out/results-<name>.tar.gz` (a few MB: times,
