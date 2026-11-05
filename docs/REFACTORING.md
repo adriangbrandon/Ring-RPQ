@@ -188,6 +188,24 @@ kept, not on the hash: 52.3 against 52.5 GiB when all the queries finish. Three
 queries that reach the limit get further and use 63 against 125 GiB. At that
 limit `31a+b` gets fewer answers than the mixed hash on two of them (one run).
 
+Final validation on Wikidata with this version (`validation/final_validation.sh`,
+first run of each version, queries with identical results; total, geometric mean
+of queries of at least 1 ms):
+
+| System | Total | Geometric mean | Timeouts |
+|---|---|---|---|
+| Ring, `paths` | x0.881 | x0.712 | 156 -> 109 |
+| RingA, `paths` | x0.940 | x0.840 | 112 -> 78 |
+| RingAB, `paths` | x0.964 | x0.919 | 101 -> 75 |
+| RingA, 73 complex RPQs | x0.514 | x0.395 | 14 -> 11 |
+| RingAB, 73 complex RPQs | x0.869 | x0.931 | 9 -> 7 |
+
+The original depends on the order of the queries, so on the queries that are in
+both files the prudent figures are x0.62 for RingA and x0.97 for RingAB. Still
+slower: disjunctions with more than 1 M answers (x1.12-1.14) and single-predicate
+queries (x1.10-1.12), which use no set. Peak memory of RingAB on the 73 RPQs is
+183.4 GiB, against 101.9 GiB in the original and 214.9 GiB with the mixed hash.
+
 The whole-phase figures below were measured with the mixed hash.
 
 Whole phase, against the end of phase 4: basic 0.835 / 0.833, split
