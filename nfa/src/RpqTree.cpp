@@ -34,47 +34,42 @@ OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 #include "RpqTree.hpp"
 
 
+// As rpqToStringPattern (RpqAutomata.cpp), also keeping each predicate's
+// string; an inverse predicate <%p> has the id of p plus max_pred.
 PatternData rpqToPatternData(const std::string &rpq,
                              const std::unordered_map<std::string, uint64_t> &predicates,
                              uint64_t max_pred)
 {
-    //std::unordered_map<uint64_t, char> map_pred_to_id;
     std::unordered_map<char, uint64_t> map_id_to_pred;
-    std::unordered_map<uint64_t , std::string> map_pred_to_str;
+    std::unordered_map<uint64_t, std::string> map_pred_to_str;
+    std::unordered_map<uint64_t, char> map_pred_to_id;
     char firstUnassigned = 1;
-    auto pattern = rpq;
+    std::string pattern;
+    pattern.reserve(rpq.size());
 
-    std::regex predRE("(<[^>]*>)");
-    std::sregex_iterator next(rpq.begin(), rpq.end(), predRE);
-    std::sregex_iterator end;
-
-    while (next != end)
+    for (size_t i = 0; i < rpq.size(); ++i)
     {
-        std::smatch match = *next;
-        const auto str = match.str();
-        uint64_t predicateId;
-        if(str[1] == '%'){ //<%...>
-            std::string no_neg = '<' + str.substr(2);
-            predicateId = predicates.at(no_neg) + max_pred;
-        }else{
-            predicateId = predicates.at(str);
-        }
-        if (map_pred_to_str.find(predicateId) == map_pred_to_str.end())
+        if (rpq[i] == '<')
         {
-            map_pred_to_str[predicateId] = str;
-            map_id_to_pred[firstUnassigned] = predicateId;
-
-            std::regex replaceRE(str);
-            pattern = std::regex_replace(pattern, replaceRE, std::string(1, firstUnassigned));
-
-            ++firstUnassigned;
+            const auto close = rpq.find('>', i);
+            const std::string str = rpq.substr(i, close - i + 1);
+            const uint64_t predicateId = (str[1] == '%') ? predicates.at('<' + str.substr(2)) + max_pred
+                                                         : predicates.at(str);
+            auto it = map_pred_to_id.find(predicateId);
+            if (it == map_pred_to_id.end())
+            {
+                map_pred_to_str[predicateId] = str;
+                map_id_to_pred[firstUnassigned] = predicateId;
+                it = map_pred_to_id.emplace(predicateId, firstUnassigned++).first;
+            }
+            pattern += it->second;
+            i = close;
         }
-        next++;
+        else if (rpq[i] != '/')
+        {
+            pattern += rpq[i];
+        }
     }
-
-    std::regex slashRE("/");
-    pattern = std::regex_replace(pattern, slashRE, "");
-
     return {pattern, map_id_to_pred, map_pred_to_str};
 }
 

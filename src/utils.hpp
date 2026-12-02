@@ -1,28 +1,24 @@
 #ifndef UTILS_RING
 #define UTILS_RING
 
+#include <cstddef>
+#include <cstdint>
+#include <unordered_set>
+#include <utility>
 
-// A hashing function on pairs of uint64_t
+// Hash of a pair of node identifiers, for the sets that remove duplicate
+// answers. Answers come with clustered identifiers, so nearby pairs must stay
+// in nearby buckets: a hash that scatters them is much slower on sets of
+// hundreds of millions of pairs (cache misses). A plain XOR keeps them close
+// but collapses (a, a), nearby identifiers and square groups of answers;
+// a smaller multiplier than 31 also collapses large square groups.
+// It is noexcept so that libstdc++ does not store the hash in every node.
+struct pair_hash {
+    std::size_t operator()(const std::pair<uint64_t, uint64_t> &v) const noexcept {
+        return 31 * v.first + v.second;
+    }
+};
 
-namespace std {
-    template <> struct hash<std::pair<uint64_t, uint64_t>> {
-        inline size_t operator()(const std::pair<uint64_t, uint64_t> &v) const {
-            std::hash<uint64_t> int_hasher;
-            return int_hasher(v.first) ^ int_hasher(v.second);
-        }
-    };
-}
-
-uint32_t* dat;
-
-// Utility function for suffix array construction
-int compare (const void *p1, const void *p2)
-{
-    uint64_t r1 = *((uint64_t*)p1);
-    uint64_t r2 = *((uint64_t*)p2);
-    if (r1 == r2) return 0;
-    while (dat[r1] == dat[r2]) { r1++; r2++; }
-    return dat[r1]-dat[r2];
-}
+typedef std::unordered_set<std::pair<uint64_t, uint64_t>, pair_hash> pair_set;
 
 #endif

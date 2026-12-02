@@ -31,6 +31,10 @@ public:
 
    ~RpqAutomata(void);
 
+  // It owns the NFA data: not copyable.
+  RpqAutomata(const RpqAutomata &) = delete;
+  RpqAutomata &operator=(const RpqAutomata &) = delete;
+
   /* Returns wether the NFA was correctly constructed from the RPQ
     */
   inline bool isValid() { return _isValid; };
@@ -62,6 +66,19 @@ public:
   inline uint64_t getFinalStates()
   {
     return *(_nfaData->final);
+  }
+
+  /* Number of states the automaton of an RPQ would have, without building it.
+     Automata of more than 64 states are not supported (their masks would
+     take several words): check with this before constructing one.
+    */
+  static uint64_t countStates(const std::string &rpq, const std::unordered_map<std::string, uint64_t> &predicates);
+
+  /* Number of states of the automaton (positions of the expression plus the initial state)
+    */
+  inline uint64_t states() const
+  {
+    return _nfaData->m;
   }
 
 private:

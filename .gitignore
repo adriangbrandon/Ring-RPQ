@@ -4,3 +4,6 @@ cmake-build-debug/
 .idea/
 .DS_Store
 /data/
+__pycache__/
+!tests/data/
+validation-out/

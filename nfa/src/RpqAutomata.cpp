@@ -40,16 +40,16 @@ uint64_t RpqAutomata::next(uint64_t current, uint64_t predicate, int type)
     if (_nfaData->slices == 1)
         return next_1SliceInT(_nfaData, current, predicate, type, bPos);
 
-    // ELSE handle multiple slices
+    // Table T is split in slices of `width` states: slice i is indexed by
+    // bits [i*width, (i+1)*width) of the set of states (Section 3.5).
+    const int width = _nfaData->width;
+    const uint64_t slice_mask = (1ULL << width) - 1;
+    Mask *const *trans = type == FWD ? _nfaData->fwdTrans : _nfaData->bwdTrans;
+    const uint64_t from = type == FWD ? current : current & *bPos;
     uint64_t next = 0;
-    if (type == FWD)
-        for (auto i = 0; i < _nfaData->slices; i++)
-            next |= fwdTrans(_nfaData->fwdTrans[0], current, bPos);
-    else
-        for (auto i = 0; i < _nfaData->slices; i++)
-            next |= bwdTrans(_nfaData->bwdTrans[0], current, bPos);
-
-    return next;
+    for (auto i = 0; i < _nfaData->slices; i++)
+        next |= *trans[i][(from >> (i * width)) & slice_mask];
+    return type == FWD ? next & *bPos : next;
 }
 
 regularData *buildNFA(const char *pattern, int length)
@@ -62,47 +62,41 @@ regularData *buildNFA(const char *pattern, int length)
     pos = new Tree *[m];
     tree = parse(pattern, m, pos);
 
-    if ((tree == NULL))
-    {
+    regularData *data = tree == NULL ? NULL : regularPreproc(pattern, tree, pos);
+    if (tree != NULL)
         freeTree(tree);
-        free(pos);
-        return NULL;
-    }
-
-    return regularPreproc(pattern, tree, pos);
+    delete[] pos;
+    return data;
 }
 
+// Writes the RPQ as a pattern for the NFA parser: every distinct predicate
+// <...> becomes one character (1, 2, ... in order of first appearance) and
+// the concatenation operator '/' is dropped. A single scan: building
+// std::regex objects for this used to dominate the cost of short queries.
 pair<string, unordered_map<uint64_t, char>> rpqToStringPattern(const string &rpq, const unordered_map<string, uint64_t> &predicates)
 {
     unordered_map<uint64_t, char> map;
     char firstUnassigned = 1;
-    auto pattern = rpq;
+    string pattern;
+    pattern.reserve(rpq.size());
 
-    std::regex predRE("(<[^>]*>)");
-    std::sregex_iterator next(rpq.begin(), rpq.end(), predRE);
-    std::sregex_iterator end;
-
-    while (next != end)
+    for (size_t i = 0; i < rpq.size(); ++i)
     {
-        std::smatch match = *next;
-        const auto str = match.str();
-
-        const auto predicateId = predicates.at(str);
-        if (map.find(predicateId) == map.end())
+        if (rpq[i] == '<')
         {
-            map[predicateId] = firstUnassigned;
-
-            std::regex replaceRE(str);
-            pattern = std::regex_replace(pattern, replaceRE, string(1, firstUnassigned));
-
-            ++firstUnassigned;
+            const auto close = rpq.find('>', i);
+            const auto predicateId = predicates.at(rpq.substr(i, close - i + 1));
+            auto it = map.find(predicateId);
+            if (it == map.end())
+                it = map.emplace(predicateId, firstUnassigned++).first;
+            pattern += it->second;
+            i = close;
         }
-        next++;
+        else if (rpq[i] != '/')
+        {
+            pattern += rpq[i];
+        }
     }
-
-    std::regex slashRE("/");
-    pattern = std::regex_replace(pattern, slashRE, "");
-
     return {pattern, map};
 }
 
@@ -127,6 +121,24 @@ pair<regularData *, unordered_map<uint64_t, char>> build(const string &pattern, 
     auto regularData = buildNFA(pattern.c_str(), pattern.length());
 
     return {regularData, map};
+}
+
+uint64_t RpqAutomata::countStates(const string &rpq, const unordered_map<string, uint64_t> &predicates)
+{
+    // Only the syntax tree: the bit masks of automata with more than 64
+    // states are not built correctly by the NFA code (heap overflow).
+    const auto pattern = rpqToStringPattern(rpq, predicates).first;
+    const int length = pattern.length();
+    Tree **pos = new Tree *[length];
+    Tree *tree = parse(pattern.c_str(), length, pos);
+    int states = 0;
+    if (tree != NULL)
+    {
+        regularLength(tree, &states);
+        freeTree(tree);
+    }
+    delete[] pos;
+    return states;
 }
 
 RpqAutomata::RpqAutomata() {

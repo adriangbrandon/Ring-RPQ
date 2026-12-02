@@ -31,7 +31,7 @@ Chile. Blanco Encalada 2120, Santiago, Chile. gnavarro@dcc.uchile.cl
 	/* Global search options */
 
 extern boolean OptCaseInsensitive;   /* case insensitive search? */
-extern byte *OptRecPatt;  /* record delimiter */
+extern nfa_byte *OptRecPatt;  /* record delimiter */
 extern int OptRecChar;
 extern boolean OptRecPos; /* record starts at this position inside rec delimiter */
 extern boolean OptRecPrint;  /* print matching records? */
@@ -41,7 +41,7 @@ extern boolean OptRecFileNames;  /* show filenames? */
 extern int OptBufSize;  /* buffer size */ 
 extern boolean OptRecPositive;  /* show matching (not nonmatching) records */
 extern boolean OptRecNumber;  /* output record preceded by record number */
-extern byte *OptRecSep;  /* output record separator */
+extern nfa_byte *OptRecSep;  /* output record separator */
 extern boolean OptLiteral;	  /* take the pattern literally */
 extern int OptErrors;      /* number of errors permitted */
 extern boolean OptIns;	    /* permit insertions in the pattern */
